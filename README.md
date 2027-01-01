@@ -5,15 +5,16 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-01** – v0.3.0: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
-I²C und 440-Hz-Testton über I²S/PCM5102. Synth_Dexed ist eingebunden, wird aber noch
-nicht initialisiert.
+Stand: **2027-01-01** – v0.4.0: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+I²C, 440-Hz-Testton über I²S/PCM5102 sowie WLAN, FatFs-SD-Karte und FTP-Server.
+Synth_Dexed ist eingebunden, wird aber noch nicht initialisiert.
 
 ## Feste externe Stände
 
 | Bibliothek | Original | Eigener GitHub-Mirror | Fester Stand | Lizenz |
 |---|---|---|---|---|
 | Circle | https://github.com/rsta2/circle | https://github.com/Banana71/Circle | `master` = `20bc3101116de089a9a6deb6d5d909725cbf26be` | GPL-3.0 |
+| hostap (Circle-Untermodul) | https://github.com/rsta2/hostap | https://github.com/Banana71/hostap | Gitlink in Circle = `966cab4a3bc958e7ff304a46d91a6172a1bfecaf` | GPL-2.0 |
 | Synth_Dexed | https://codeberg.org/dcoredump/Synth_Dexed | https://github.com/Banana71/Synth_Dexed | Tag `2.0` = `0dfa716f14924c72357cd858bb33972f742bc827` | GPL-3.0 + Apache-2.0 (msfa) |
 
 Beide Mirrors sind **festgeschriebene Schnappschüsse** (Spiegelung vom 2027-01-01)
@@ -32,9 +33,16 @@ ausdrücklicher Entscheidung und erfolgreichem Funktionstest.
 
 ```
 src/                 Circle-Anwendung (main.cpp, kernel.cpp/h, version.h, config.h, Makefile)
+src/statusdisplay.*  Statusanzeige (2 Zeilen, Mutex-geschützt für Task-Zugriff)
 src/oscillator.*     Sinus-Oszillator, unverändert aus Circle sample/34-sounddevices
 src/synthmodule.h    Basisklasse des Oszillators, unverändert aus Circle sample/34-sounddevices
-config/              circle-config.mk -> wird als third_party/Circle/Config.mk kopiert
+src/net/dexnetconfig.*  minidexed.ini lesen (nur lesen, nie schreiben)
+src/net/netmanager.*    WLAN-Gerät + CNetSubSystem + WPA-Supplicant
+src/net/nettask.*       Netzwerk-Task (Status, DHCP, FTP-Start)
+src/net/ftpserver.*     FTP-Listener (Port 21, max. 1 Client)   [Basis: mt32-pi]
+src/net/ftpworker.*     FTP-Session und Dateioperationen        [Basis: mt32-pi]
+src/net/ftppath.*       Pfadnormalisierung/-validierung, Denylist
+config/              circle-config.mk, minidexed.ini.sample, wpa_supplicant.conf.sample
 third_party/Circle/      Submodul, Pin 20bc3101… (Circle 51.1.1)
 third_party/Synth_Dexed/ Submodul, Pin 0dfa716f… (Release 2.0), noch nicht eingebunden
 .github/workflows/build-pi3.yml   CI-Build (AArch64, Raspberry Pi 3)
@@ -48,15 +56,25 @@ Empfohlene Toolchain: **Arm GNU Toolchain 15.2.Rel1** (`aarch64-none-elf`),
 SHA256 `66f7ce7c1bf662f589a4caf440812375f3cd8000a033ccf0971127a0726d6921`.
 
 ```bash
-# 1) Submodule holen (NICHT rekursiv: addon/wlan/hostap und addon/lvgl/lvgl werden nicht gebraucht)
+# 1) Submodule holen (addon/lvgl/lvgl wird NICHT gebraucht)
 git submodule update --init third_party/Circle third_party/Synth_Dexed
+
+# 1b) hostap (Circle-Untermodul addon/wlan/hostap) über den eigenen Mirror holen –
+#     der Gitlink-Commit 966cab4a… in Circle bleibt unverändert
+git -C third_party/Circle \
+    -c submodule."addon/wlan/hostap".url=https://github.com/Banana71/hostap.git \
+    submodule update --init addon/wlan/hostap
 
 # 2) Circle konfigurieren und bauen
 cp config/circle-config.mk third_party/Circle/Config.mk
 (cd third_party/Circle && ./makeall -j"$(nproc)")
 
-# 3) Display-Addon bauen (SSD1306-Treiber, nicht Teil von makeall)  ->  addon/display/libdisplay.a
-make -C third_party/Circle/addon/display -j"$(nproc)"
+# 3) Addons bauen (nicht Teil von makeall)
+make -C third_party/Circle/addon/display    -j"$(nproc)"
+make -C third_party/Circle/addon/fatfs      -j"$(nproc)"
+make -C third_party/Circle/addon/SDCard     -j"$(nproc)"
+make -C third_party/Circle/addon/Properties -j"$(nproc)"
+(cd third_party/Circle/addon/wlan && ./makeall --nosample -j"$(nproc)")
 
 # 4) Dexed816-Kernel bauen  ->  src/kernel8.img
 make -C src
@@ -64,6 +82,10 @@ make -C src
 # 5) Raspberry-Pi-Firmware holen (Revision ist in third_party/Circle/boot/Makefile gepinnt)
 make -C third_party/Circle/boot firmware
 ```
+
+Die WLAN-Firmware wird im CI aus `RPi-Distro/firmware-nonfree` (Commit `c9d3ae65…`)
+geladen und per SHA256 geprüft (siehe Workflow); für einen lokalen Build kopiert man
+die Dateien nach `firmware/` auf die SD-Karte (siehe SD-Kartentabelle).
 
 Referenz-Build ist der GitHub-Actions-Workflow `.github/workflows/build-pi3.yml`
 (er prüft zusätzlich, dass die Submodul-Pins exakt den dokumentierten Commits entsprechen).
@@ -76,6 +98,10 @@ Referenz-Build ist der GitHub-Actions-Workflow `.github/workflows/build-pi3.yml`
 | `bootcode.bin`, `start.elf`, `fixup.dat` | `third_party/Circle/boot/` (Firmware) |
 | `LICENCE.broadcom`, `COPYING.linux` | `third_party/Circle/boot/` (Lizenzen, mitkopieren) |
 | `config.txt` | Kopie von `third_party/Circle/boot/config64.txt` (setzt `arm_64bit=1`, `kernel=kernel8.img` für `[pi3]`/`[pi3+]`) |
+| `firmware/brcmfmac43455-sdio.bin`, `.txt`, `.clm_blob` | WLAN-Firmware CYW43455 (Pi 3 A+/B+, Pi 4), aus dem CI-Artefakt |
+| `firmware/brcmfmac43455-sdio.raspberrypi,5-model-b.*` | WLAN-Firmware Raspberry Pi 5 (gleicher Inhalt) |
+| `wpa_supplicant.conf` | **vom Anwender** aus `wpa_supplicant.conf.sample` erstellt (SSID/Passwort) |
+| `minidexed.ini` | **vom Anwender** aus `minidexed.ini.sample` erstellt (Netzwerk/FTP) |
 
 Keine weitere Device-Tree-Datei nötig: die gepinnte Firmware enthält für den
 Raspberry Pi 3 keine separate `bcm2710-rpi-3-a-plus.dtb`, Circle nutzt die im
@@ -194,7 +220,76 @@ COscillator (440 Hz Sinus, Phase bleibt über Blockgrenzen erhalten)
   „assertion failed: …" auf dem OLED, statt dass der Start still hängen bleibt
   (genau das war die Ursache in v0.3.0: fehlender `CTimer`).
 
-## Hinweis für Windows-Arbeitsplätze
+### Netzwerk: WLAN, SD-Karte und FTP (ab v0.4.0)
+
+Nach dem Audio-Start (440-Hz-Ton läuft weiter) bringt ein eigener Task das Netzwerk hoch:
+
+```
+Circle sysinit → I2C/SSD1306 → SD-Karte (SDHOST) + minidexed.ini → I2S/440 Hz starten
+              → Net-Task: CBcm4343Device (FW aus SD:/firmware/) → CNetSubSystem (DHCP)
+              → CWPASupplicant (SD:/wpa_supplicant.conf) → DHCP-IP → FTP-Server (Port 21)
+```
+
+| Komponente | Wert |
+|---|---|
+| WLAN-Gerät | `CBcm4343Device("SD:/firmware/")`, Firmware CYW43455 (Pi 3 A+/B+, Pi 4) + Pi-5-Variante |
+| Netzwerk | `CNetSubSystem(…, NetDeviceTypeWLAN)`, DHCP (oder statisch), Hostname aus INI |
+| Authentifizierung | `CWPASupplicant("SD:/wpa_supplicant.conf")` (Circle-Format, Datei vom Anwender) |
+| SD-Karte | `CEMMCDevice` (auf Pi 3 standardmäßig **SDHOST**, EMMC bleibt für WLAN-SDIO) + `f_mount("SD:")` + FatFs (`FF_USE_LFN 3`, `FF_FS_REENTRANT 1`) |
+| FTP | Port **21**, PASV-Port **9000** (fest), max. **1** Client, Idle-Timeout 60 s |
+| Audio | Queue **1000 ms** (`AllocateQueue(1000)`), Nachfüllung alle 50 ms per `CScheduler::MsSleep`, `Yield()` in allen Transfer-Schleifen |
+
+**Konfiguration** – `SD:/minidexed.ini` (nur lesen, wird nie von Dexed816 geschrieben;
+Beispiel: `config/minidexed.ini.sample`):
+
+| Parameter | Default | Bedeutung |
+|---|---|---|
+| `NetworkEnabled` | 0 | 1 = WLAN/DHCP/FTP starten |
+| `NetworkType` | `wlan` | `wlan` implementiert; `ethernet` vorbereitet, nicht implementiert |
+| `NetworkDHCP` | 1 | 1 = DHCP, 0 = statische Adresse |
+| `NetworkHostname` | `dexed816` | Hostname für DHCP |
+| `NetworkIPAddress` / `NetworkSubnetMask` / `NetworkDefaultGateway` / `NetworkDNSServer` | – | nur bei `NetworkDHCP=0` |
+| `NetworkFTPEnabled` | 0 | 1 = FTP-Server starten |
+| `FTPUsername` / `FTPPassword` | – | **beide Pflicht**; fehlt eines → kein FTP-Start (`FTP NO CRED`) |
+| `NetworkMDNSEnabled` | 0 | 1 = `_ftp._tcp` per `CmDNSPublisher` ankündigen |
+
+**Sicherheit (wichtig):** FTP überträgt Benutzername, Passwort und Daten **unverschlüsselt**.
+Nur für ein vertrauenswürdiges lokales Netz gedacht – **keine Portweiterleitung ins Internet**.
+- Kein anonymer Zugang; ohne Benutzer/Passwort startet der Server nicht.
+- Wurzelverzeichnis ist ausschließlich `SD:` (keine Volume-Navigation, kein Zugriff auf andere Laufwerke).
+- Pfadvalidierung vor jeder Dateioperation: `..` wird aufgelöst und am SD-Root abgeschnitten,
+  `:`, `\`, Steuerzeichen und überlange Namen werden abgelehnt → kein Ausbruch aus `SD:`.
+- **Geschützte Dateien** (in jedem Verzeichnis, Groß/Kleinschreibung egal): `wpa_supplicant.conf`
+  und `minidexed.ini` → **kein Download, kein SIZE, kein Umbenennen, kein Löschen, nicht in LIST/NLST**.
+  Upload ist erlaubt (atomar, siehe unten).
+- **Atomarer Upload:** Daten gehen in `<ziel>.dxpart`, danach `f_sync`/`f_close`, erst dann wird die
+  vorhandene Zieldatei gelöscht und die Temp-Datei umbenannt. Bei Abbruch/Fehler bleibt das Original
+  unverändert, die `.dxpart`-Datei wird entfernt und nie in Listings gezeigt.
+- Passwörter erscheinen weder auf dem Display noch in Logs.
+
+**Anzeige (SSD1306, 16×2):** `DEXED816 / WLAN INIT` → `DEXED816 / WLAN CONNECT` →
+`IP 192.168.1.10 / FTP READY`. Weitere Zustände: `FTP OFF`, `FTP NO CRED`, `FTP FAIL`,
+`NO WLAN / 440Hz TEST` (Verbindung verloren), `WLAN FAIL`, `WLAN NO IP` (60 s ohne DHCP).
+Die IP-Adresse ist die tatsächlich vom DHCP bezogene Adresse; bei Adressen über 13 Zeichen
+entfällt das `IP `-Präfix.
+
+**Bekannte Einschränkungen:**
+- Nur **WLAN** ist implementiert; Ethernet (Pi 4/5 `CBcm54213Device`, USB-LAN78xx) ist in
+  Circle vorhanden, aber hier nicht eingebunden und nicht getestet.
+- WLAN-Firmware für CYW43430 (Pi 3B/Zero W) ist **nicht** enthalten (kann analog ergänzt werden).
+- Der erste WLAN-Init blockiert kurz (Firmware-Upload über SDIO); die 1000-ms-Audio-Queue
+  überbrückt das. Ein einzelner Knackser beim allerersten Boot ist möglich.
+- FTP ist unverschlüsselt (siehe oben) und auf einen Client begrenzt.
+- mDNS ist optional und standardmäßig aus.
+
+**Herkunft des FTP-Codes:** `src/net/ftpserver.*` und `src/net/ftpworker.*` sind von
+**mt32-pi** (https://github.com/dwhinham/mt32-pi, © 2020-2023 Dale Whinham, GPL-3.0)
+abgeleitet; die Copyright- und Lizenzhinweise stehen unverändert in den Dateiköpfen.
+Die DreamDexed-Implementierung (`Banana71/DreamDexed`, Branch `LifeScreen`) diente als
+Referenz für die Netzwerk-Initialisierung; die FTP-Wurzel, die Pfadvalidierung und der
+Upload-Mechanismus wurden für Dexed816 neu bzw. strenger umgesetzt.
+
+
 
 Global ist `core.autocrlf=true` gesetzt; das macht die Makefiles der Submodule zu
 CRLF und bricht den Build. Deshalb:
@@ -206,6 +301,7 @@ git submodule foreach --recursive "git config core.autocrlf false"
 
 ## Nächste Schritte (noch offen)
 
-- Neues Image (v0.3.1) in GitHub Actions bauen, auf SD-Karte schreiben, 440-Hz-Ton am PCM5102 hören
-- Erst danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`)
+- Image v0.4.0 auf die SD-Karte schreiben, `wpa_supplicant.conf` + `minidexed.ini` anlegen,
+  WLAN/DHCP/FTP auf dem Pi 3 A+ testen (FTP-Client im gleichen LAN, Ton läuft weiter)
+- Danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`)
 - GPL-3.0-Lizenztext (`LICENSE`) für Dexed816 ergänzen (Circle ist GPL-3.0)
