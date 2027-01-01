@@ -5,7 +5,7 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-01** – v0.4.2: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+Stand: **2027-01-01** – v0.4.3: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
 I²C, 440-Hz-Testton über I²S/PCM5102 sowie WLAN, FatFs-SD-Karte und FTP-Server.
 Synth_Dexed ist eingebunden, wird aber noch nicht initialisiert.
 
@@ -266,6 +266,11 @@ Nur für ein vertrauenswürdiges lokales Netz gedacht – **keine Portweiterleit
   vorhandene Zieldatei gelöscht und die Temp-Datei umbenannt. Bei Abbruch/Fehler bleibt das Original
   unverändert, die `.dxpart`-Datei wird entfernt und nie in Listings gezeigt.
 - Passwörter erscheinen weder auf dem Display noch in Logs.
+- **Wichtig für die Puffergrößen (Circle-Eigenheit):** `CSocket::Receive()` wirft den Rest
+  eines empfangenen TCP-Segments weg, wenn der übergebene Puffer kleiner als das Segment
+  ist (MSS 1460 B). Deshalb sind alle Empfangspuffer des FTP-Servers **2048 Bytes**
+  (`m_DataBuffer`, Kommando- und Kontrollpuffer) – mit 512 B wurden vorher ~65 % der
+  Upload-Daten verworfen (12,3 MB gesendet → 4,3 MB gespeichert).
 
 **Anzeige (SSD1306, 16×2):** `DEXED816 / WLAN INIT` → `DEXED816 / WLAN CONNECT` →
 `IP 192.168.1.10 / FTP READY`. Weitere Zustände: `FTP OFF`, `FTP NO CRED`, `FTP FAIL`,

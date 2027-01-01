@@ -106,9 +106,13 @@ private:
 	boolean	   m_bPassiveMode;
 
 	// buffers
-	char	 m_CommandBuffer[512];
+	// NOTE: Circle's CSocket::Receive() throws away the remaining part of a
+	// received TCP segment, if the given buffer is smaller than the segment.
+	// Therefore the receive buffers must be at least as large as the maximum
+	// TCP segment size (MSS = 1460 bytes on Ethernet/WLAN).
+	char	 m_CommandBuffer[4096];
 	unsigned m_nCommandLength;
-	u8	 m_DataBuffer[512];
+	u8	 m_DataBuffer[2048];
 
 	// session state
 	CString m_CurrentPath;

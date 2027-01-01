@@ -158,7 +158,7 @@ boolean CFTPWorker::IsControlConnectionClosed (void)
 		return TRUE;
 	}
 
-	char Buffer[64];
+	char Buffer[2048];		// large enough for a full TCP segment
 	int nReceived = m_pControlSocket->Receive (Buffer, sizeof Buffer, MSG_DONTWAIT);
 	if (nReceived < 0)
 	{
@@ -305,17 +305,10 @@ void CFTPWorker::Run (void)
 
 	while (m_pControlSocket != 0)
 	{
-		if (m_nCommandLength >= sizeof m_CommandBuffer - 1)
-		{
-			m_nCommandLength = 0;
-			m_CommandBuffer[0] = '\0';
+		// read into a buffer, which is large enough for a full TCP segment
+		char ReadBuffer[2048];
 
-			SendStatus (500, "Command line too long.");
-		}
-
-		int nReceived = m_pControlSocket->Receive (m_CommandBuffer + m_nCommandLength,
-							   sizeof m_CommandBuffer - 1 - m_nCommandLength,
-							   MSG_DONTWAIT);
+		int nReceived = m_pControlSocket->Receive (ReadBuffer, sizeof ReadBuffer, MSG_DONTWAIT);
 		if (nReceived == 0)
 		{
 			if (CTimer::GetClockTicks () - nStartTicks >= SocketTimeout * CLOCKHZ)
@@ -334,8 +327,19 @@ void CFTPWorker::Run (void)
 			break;			// control connection closed
 		}
 
-		m_nCommandLength += nReceived;
-		m_CommandBuffer[m_nCommandLength] = '\0';
+		if (m_nCommandLength + (unsigned) nReceived >= sizeof m_CommandBuffer)
+		{
+			m_nCommandLength = 0;
+			m_CommandBuffer[0] = '\0';
+
+			SendStatus (500, "Command line too long.");
+		}
+		else
+		{
+			memcpy (m_CommandBuffer + m_nCommandLength, ReadBuffer, nReceived);
+			m_nCommandLength += nReceived;
+			m_CommandBuffer[m_nCommandLength] = '\0';
+		}
 
 		// process all complete lines in the buffer
 		for (;;)
