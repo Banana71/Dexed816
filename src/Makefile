@@ -14,9 +14,10 @@
 
 CIRCLEHOME = ../third_party/Circle
 
-OBJS	= main.o kernel.o
+OBJS	= main.o kernel.o oscillator.o
 
 LIBS	= $(CIRCLEHOME)/addon/display/libdisplay.a \
+	  $(CIRCLEHOME)/lib/sound/libsound.a \
 	  $(CIRCLEHOME)/lib/libcircle.a
 
 include $(CIRCLEHOME)/sample/Rules.mk

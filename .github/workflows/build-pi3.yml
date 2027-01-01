@@ -1,7 +1,11 @@
 name: build-pi3
 
-# Builds the Dexed816 Circle boot-test image for the Raspberry Pi 3 (AArch64)
-# and packages the SD card files required by Circle's boot configuration.
+# Builds the Dexed816 Circle image for the Raspberry Pi 3 (AArch64) and packages
+# the SD card files required by Circle's boot configuration.
+#
+# v0.3.0: boot test + SSD1306 status display (I2C) + 440 Hz I2S test tone (PCM5102).
+# lib/sound (libsound.a) is built by ./makeall, the SSD1306 driver comes from
+# addon/display and is built in a separate step below.
 #
 # All inputs are pinned:
 #   Circle      master = 20bc3101116de089a9a6deb6d5d909725cbf26be  (Release 51.1.1)

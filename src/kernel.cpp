@@ -22,6 +22,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "kernel.h"
+#include <circle/interrupt.h>
 #include <circle/timer.h>
 #include <circle/util.h>
 #include "version.h"
@@ -45,6 +46,9 @@
 #define ERROR_I2C_PROBE		2	// no acknowledge from the display at 0x3C
 #define ERROR_DISPLAY_INIT	3	// CSSD1306Display::Initialize() failed
 #define ERROR_TERMINAL_INIT	4	// CTerminalDevice::Initialize() failed
+#define ERROR_SOUND_ALLOC	5	// I2S sound device or queue allocation failed
+#define ERROR_SOUND_START	6	// CI2SSoundBaseDevice::Start() failed
+#define ERROR_SOUND_STOPPED	7	// I2S/DMA stopped unexpectedly
 
 CKernel::CKernel (void)
 :	m_Logger (LogDebug),
@@ -54,7 +58,9 @@ CKernel::CKernel (void)
 	// so two text rows (30 of 32 pixels) and 16 columns fit on the display.
 	// The default Font8x16 would be 19 pixels high -> only ONE text row, and
 	// every "\n" would scroll the first line away.
-	m_Terminal (&m_Display, 0, Font8x12)
+	m_Terminal (&m_Display, 0, Font8x12),
+	m_pSound (0),
+	m_nToneFrame (0)
 {
 	m_ActLED.Blink (5);		// show we are alive
 }
@@ -94,7 +100,7 @@ TShutdownMode CKernel::Run (void)
 		ErrorBlink (ERROR_DISPLAY_INIT);
 	}
 
-	// Step 4: text terminal on the display (font 8x16 -> 16 columns, 2 rows)
+	// Step 4: text terminal on the display (Font8x12 -> 16 columns, 2 rows)
 	if (!m_Terminal.Initialize ())
 	{
 		ErrorBlink (ERROR_TERMINAL_INIT);
@@ -113,15 +119,75 @@ TShutdownMode CKernel::Run (void)
 	CTimer::SimpleMsDelay (700);
 
 	WriteStatus (DEXED816_FULL_NAME, "SSD1306 READY");
+	CTimer::SimpleMsDelay (700);
 
-	// nothing else to do yet: stay alive and blink the Act LED as heartbeat
+	// --- Step 5: I2S sound device (PCM5102, master, output only) ---
+	WriteStatus (DEXED816_FULL_NAME, "I2S START...");
+
+	// Circle's sysinit() has already created and initialised the interrupt
+	// system, which is required for the DMA operation of the sound device.
+	// No I2C master is passed here (pI2CMaster = 0): a PCM5102 needs no
+	// configuration and the I2C bus stays reserved for the SSD1306.
+	m_pSound = new CI2SSoundBaseDevice (CInterruptSystem::Get (),
+					    SAMPLE_RATE, CHUNK_SIZE,
+					    FALSE,		// I2S master mode
+					    0, 0,		// no I2C DAC controller
+					    CI2SSoundBaseDevice::DeviceModeTXOnly);
+	if (m_pSound == 0)
+	{
+		FatalError ("I2S ALLOC FAIL", ERROR_SOUND_ALLOC);
+	}
+
+	if (!m_pSound->AllocateQueue (QUEUE_SIZE_MSECS))
+	{
+		FatalError ("I2S QUEUE FAIL", ERROR_SOUND_ALLOC);
+	}
+
+	m_pSound->SetWriteFormat (SoundFormatSigned16, WRITE_CHANNELS);
+
+	// 440 Hz sine (no modulation), 1 s tone / 1 s pause
+	m_Tone.SetWaveform (WaveformSine);
+	m_Tone.SetFrequency (TONE_FREQUENCY);
+	m_nToneFrame = 0;
+
+	// initially fill the whole queue with data
+	unsigned nQueueSizeFrames = m_pSound->GetQueueSizeFrames ();
+	WriteSoundData (nQueueSizeFrames);
+
+	if (!m_pSound->Start ())
+	{
+		FatalError ("I2S START FAIL", ERROR_SOUND_START);
+	}
+
+	WriteStatus (DEXED816_FULL_NAME, "I2S ACTIVE");
+	CTimer::SimpleMsDelay (500);
+	WriteStatus (DEXED816_FULL_NAME, "440Hz TEST");
+
+	// --- main loop: keep the sound queue filled, blink the Act LED ---
+	unsigned nTick = 0;
 	for (;;)
 	{
-		m_ActLED.On ();
-		CTimer::SimpleMsDelay (100);
+		CTimer::SimpleMsDelay (QUEUE_SIZE_MSECS / 2);
 
-		m_ActLED.Off ();
-		CTimer::SimpleMsDelay (900);
+		if (!m_pSound->IsActive ())
+		{
+			FatalError ("I2S STOPPED", ERROR_SOUND_STOPPED);
+		}
+
+		// fill the whole free space of the queue with new data
+		WriteSoundData (nQueueSizeFrames - m_pSound->GetQueueFramesAvail ());
+
+		// heartbeat: 100 ms on, 900 ms off (2 of 20 ticks of 50 ms)
+		if (nTick % 20 == 0)
+		{
+			m_ActLED.On ();
+		}
+		else if (nTick % 20 == 2)
+		{
+			m_ActLED.Off ();
+		}
+
+		nTick++;
 	}
 
 	return ShutdownNone;
@@ -153,5 +219,78 @@ void CKernel::ErrorBlink (unsigned nCode)
 		}
 
 		CTimer::SimpleMsDelay (1500);
+	}
+}
+
+void CKernel::FatalError (const char *pLine, unsigned nCode)
+{
+	// The display is available at this point: show the failed step there too.
+	WriteStatus (DEXED816_FULL_NAME, pLine);
+
+	ErrorBlink (nCode);
+}
+
+void CKernel::WriteSoundData (unsigned nFrames)
+{
+	const unsigned nFramesPerWrite = 1000;
+	s16 Buffer[nFramesPerWrite * WRITE_CHANNELS];
+
+	while (nFrames > 0)
+	{
+		unsigned nWriteFrames = nFrames < nFramesPerWrite ? nFrames : nFramesPerWrite;
+
+		GetSoundData (Buffer, nWriteFrames);
+
+		unsigned nWriteBytes = nWriteFrames * WRITE_CHANNELS * sizeof (s16);
+
+		// Note: if the queue is (almost) full, Write() accepts fewer bytes and
+		// the remaining frames of this block are dropped (same as in the
+		// Circle sample 34-sounddevices).
+		m_pSound->Write (Buffer, nWriteBytes);
+
+		nFrames -= nWriteFrames;
+	}
+}
+
+void CKernel::GetSoundData (void *pBuffer, unsigned nFrames)
+{
+	s16 *pBuffer16 = (s16 *) pBuffer;
+
+	const unsigned nCycleFrames = TONE_FRAMES + TONE_PAUSE_FRAMES;
+
+	for (unsigned i = 0; i < nFrames; i++)
+	{
+		// the oscillator keeps its phase over the block boundaries
+		m_Tone.NextSample ();
+		float fLevel = m_Tone.GetOutputLevel ();
+
+		// envelope: 1 s tone with 10 ms fade in/out, then 1 s pause
+		float fGain = 0.0f;
+
+		if (m_nToneFrame < TONE_FRAMES)
+		{
+			fGain = 1.0f;
+
+			if (m_nToneFrame < FADE_FRAMES)
+			{
+				fGain = (float) m_nToneFrame / FADE_FRAMES;
+			}
+			else if (m_nToneFrame >= TONE_FRAMES - FADE_FRAMES)
+			{
+				fGain = (float) (TONE_FRAMES - 1 - m_nToneFrame) / FADE_FRAMES;
+			}
+		}
+
+		if (++m_nToneFrame >= nCycleFrames)
+		{
+			m_nToneFrame = 0;
+		}
+
+		s16 nLevel = (s16) (fLevel * fGain * VOLUME * 32767.0f);
+
+		for (unsigned nChannel = 0; nChannel < WRITE_CHANNELS; nChannel++)
+		{
+			pBuffer16[i * WRITE_CHANNELS + nChannel] = nLevel;
+		}
 	}
 }

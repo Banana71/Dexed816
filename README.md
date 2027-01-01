@@ -5,8 +5,9 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-01** – bisher nur Quellenbasis und Dokumentation, noch kein
-Programmcode und keine Synthesizer-Funktionen.
+Stand: **2027-01-01** – v0.3.0: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+I²C und 440-Hz-Testton über I²S/PCM5102. Synth_Dexed ist eingebunden, wird aber noch
+nicht initialisiert.
 
 ## Feste externe Stände
 
@@ -30,10 +31,12 @@ ausdrücklicher Entscheidung und erfolgreichem Funktionstest.
 ## Verzeichnisstruktur
 
 ```
-src/                 Circle-Anwendung "Boot-Test" (main.cpp, kernel.cpp/h, version.h, Makefile)
+src/                 Circle-Anwendung (main.cpp, kernel.cpp/h, version.h, config.h, Makefile)
+src/oscillator.*     Sinus-Oszillator, unverändert aus Circle sample/34-sounddevices
+src/synthmodule.h    Basisklasse des Oszillators, unverändert aus Circle sample/34-sounddevices
 config/              circle-config.mk -> wird als third_party/Circle/Config.mk kopiert
 third_party/Circle/      Submodul, Pin 20bc3101… (Circle 51.1.1)
-third_party/Synth_Dexed/ Submodul, Pin 0dfa716f… (Release 2.0), noch nicht gebaut
+third_party/Synth_Dexed/ Submodul, Pin 0dfa716f… (Release 2.0), noch nicht eingebunden
 .github/workflows/build-pi3.yml   CI-Build (AArch64, Raspberry Pi 3)
 tools/, docs/        Mirror-Werkzeuge und Dokumentation (unverändert)
 ```
@@ -95,7 +98,10 @@ Ablauf der Initialisierung (jede Meldung erscheint erst nach dem erfolgreichen S
 ```
 DEXED816 BOOT   /  Circle OK        (Circle initialisiert, I²C + Display arbeiten)
 DEXED816 BOOT   /  I2C OK
-Dexed816 0.2.1  /  SSD1306 READY    (Endzustand, danach 1-Hz-Heartbeat der Act-LED)
+DEXED816 BOOT   /  SSD1306 READY
+Dexed816 0.3.0  /  I2S START...
+Dexed816 0.3.0  /  I2S ACTIVE
+Dexed816 0.3.0  /  440Hz TEST       (Endzustand, danach 1-Hz-Heartbeat der Act-LED)
 ```
 
 Zum Font: `CTerminalDevice` nutzt standardmäßig `Font8x16` – dessen Zeichenzelle ist
@@ -104,7 +110,10 @@ wegen `extra_height = 3` **19 px** hoch, in 32 px Höhe passt also nur **eine** 
 fest eingestellt: 2 Zeilen à 15 px, 16 Spalten.
 
 Schlägt ein Schritt fehl, ist noch kein Ausgabemedium verfügbar; der Fehler wird
-über die **Act-LED** signalisiert (n Blinks, dann 1,5 s Pause, endlos):
+über die **Act-LED** signalisiert (n Blinks, dann 1,5 s Pause, endlos).
+Ab Schritt 5 ist das Display bereits aktiv: dann wird der Fehler zusätzlich in
+Zeile 2 angezeigt (`I2S ALLOC FAIL`, `I2S QUEUE FAIL`, `I2S START FAIL`,
+`I2S STOPPED`).
 
 | Blinks | Fehlgeschlagener Schritt |
 |---|---|
@@ -112,6 +121,9 @@ Schlägt ein Schritt fehl, ist noch kein Ausgabemedium verfügbar; der Fehler wi
 | 2 | kein ACK auf 0x3C (Display nicht gefunden / Verdrahtung) |
 | 3 | `CSSD1306Display::Initialize()` (SSD1306-Kommando abgelehnt) |
 | 4 | `CTerminalDevice::Initialize()` (Speicher/Terminal) |
+| 5 | `CI2SSoundBaseDevice` nicht anlegbar oder `AllocateQueue()` fehlgeschlagen |
+| 6 | `CI2SSoundBaseDevice::Start()` fehlgeschlagen (Clock/DMA) |
+| 7 | `IsActive()` im Betrieb unerwartet FALSE (I²S/DMA gestoppt) |
 
 Hinweise:
 
@@ -126,6 +138,57 @@ Hinweise:
   `config64.txt` nicht gesetzt) in `CSerialDevice::Write()` in einer Endlosschleife
   (TXFF-Warteschleife) und ließ die App nach den 5 Start-Blinks hängen.
 
+### Audio: I²S + PCM5102 (ab v0.3.0)
+
+Der Raspberry Pi 3 ist I²S-**Master** und gibt einen 440-Hz-Sinuston aus
+(1 s Ton, 1 s Pause, 10 ms Fade ein/aus, ca. 20 % Aussteuerung, beide Kanäle identisch).
+
+| Parameter | Wert |
+|---|---|
+| Circle-Klasse | `CI2SSoundBaseDevice` (`DeviceModeTXOnly`, Master, `pI2CMaster = 0`) |
+| Hardwareformat | `SoundFormatSigned24_32` (24 Bit in 32-Bit-Wörtern, vom Circle-Treiber vorgegeben) |
+| Schreibformat | `SoundFormatSigned16`, 2 Kanäle (`SetWriteFormat`) |
+| Sample-Rate | 48000 Hz |
+| DMA-Chunk | `CHUNK_SIZE` = 3840 Wörter = 1920 Frames = 40 ms |
+| Queue | `AllocateQueue(100)` → 100 ms, wird alle 50 ms nachgefüllt |
+| Interrupts | `CInterruptSystem::Get()` (von Circles `sysinit()` bereits initialisiert) |
+| I²C | **nicht** verwendet – kein DAC-Controller, der Bus bleibt beim SSD1306 |
+
+**I²S-GPIO-Belegung** (verifiziert in `lib/sound/i2ssoundbasedevice.cpp`: `nPinBase = 18`, ALT0):
+
+| Signal | GPIO | Physischer Pin |
+|---|---:|---:|
+| PCM_CLK / BCLK | GPIO18 | 12 |
+| PCM_FS / LRCLK | GPIO19 | 35 |
+| PCM_DOUT → PCM5102 DIN | GPIO21 | 40 |
+| PCM_DIN | GPIO20 | 38 (nicht konfiguriert, nur bei RX/TXRX) |
+
+**PCM5102A-Verdrahtung** (Modul-Beschaltung prüfen):
+BCLK ← GPIO18, LRCK ← GPIO19, DIN ← GPIO21, GND ↔ GND, VIN ← 5 V (je Modul auch 3,3 V),
+**SCK → GND** (interner PLL aus BCK), **FMT → GND** (I²S-Format), **XSMT → 3V3** (nicht gemutet),
+FLT/DEMP → GND. GPIO2/3 (SSD1306) und GPIO14/15 (UART/MIDI) bleiben unberührt.
+
+**Datenfluss:**
+
+```
+COscillator (440 Hz Sinus, Phase bleibt über Blockgrenzen erhalten)
+  → Hüllkurve (1 s Ton / 1 s Pause, 10 ms Fade)
+  → s16-Stereo-Frames (Dual Mono, 20 % Pegel)
+  → CSoundBaseDevice::Write()   (16 Bit → 24-in-32-Bit-Wandlung durch Circle)
+  → Sound-Queue (100 ms)  →  DMA-Chunk (40 ms)  →  I²S  →  PCM5102
+```
+
+**Bekannte Einschränkungen:**
+
+- Kein DAC-Erkennungssignal: `Start() == TRUE` heißt nur, dass Clock und DMA laufen –
+  ob der PCM5102 hörbar ausgibt, ist **nur durch Hören** nachweisbar.
+- `COscillator` rechnet `SAMPLE_RATE / 440 + 0.5 = 109` Samples pro Periode → tatsächlich
+  **440,37 Hz** (+0,08 %, unhörbar).
+- Der 50-ms-Takt der Nachfüll-Schleife ist ein Busy-Wait (`CTimer::SimpleMsDelay`);
+  ein `CScheduler` (`lib/sched`) wird nicht benötigt und nicht gelinkt.
+- Latenz: 2 DMA-Puffer à 40 ms ≈ 80 ms.
+- Kein LFO, keine Modulation, keine Klangsteuerung – reiner Testton.
+
 ## Hinweis für Windows-Arbeitsplätze
 
 Global ist `core.autocrlf=true` gesetzt; das macht die Makefiles der Submodule zu
@@ -138,6 +201,6 @@ git submodule foreach --recursive "git config core.autocrlf false"
 
 ## Nächste Schritte (noch offen)
 
-- Neues Image (v0.2.1) in GitHub Actions bauen, auf SD-Karte schreiben, SSD1306-Anzeige auf dem Pi 3 Model A+ prüfen
-- Danach: I²S-/PCM5102-Audioausgabe, erst anschließend Synth_Dexed-Integration
+- Neues Image (v0.3.0) in GitHub Actions bauen, auf SD-Karte schreiben, 440-Hz-Ton am PCM5102 hören
+- Erst danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`)
 - GPL-3.0-Lizenztext (`LICENSE`) für Dexed816 ergänzen (Circle ist GPL-3.0)

@@ -30,9 +30,13 @@
 #include <circle/i2cmaster.h>
 #include <circle/logger.h>
 #include <circle/macros.h>
+#include <circle/sound/i2ssoundbasedevice.h>
+#include <circle/sound/soundbasedevice.h>
 #include <circle/terminal.h>
 #include <display/ssd1306display.h>
 #include <circle/types.h>
+#include "config.h"
+#include "oscillator.h"
 
 enum TShutdownMode
 {
@@ -59,6 +63,17 @@ private:
 	/// \param nCode Number of the failed step (ERROR_* in kernel.cpp)
 	void ErrorBlink (unsigned nCode) NORETURN;
 
+	/// \brief Report a failed I2S step on the display (if available), then ErrorBlink()<br>
+	/// \param pLine Second display line describing the failed step
+	/// \param nCode Number of the failed step (ERROR_* in kernel.cpp)
+	void FatalError (const char *pLine, unsigned nCode) NORETURN;
+
+	/// \brief Write nFrames of audio data into the sound queue
+	void WriteSoundData (unsigned nFrames);
+
+	/// \brief Generate nFrames of the 440 Hz test tone (stereo, 16-bit signed)
+	void GetSoundData (void *pBuffer, unsigned nFrames);
+
 private:
 	// do not change this order
 	CActLED			m_ActLED;
@@ -67,6 +82,9 @@ private:
 	CI2CMaster		m_I2CMaster;
 	CSSD1306Display		m_Display;
 	CTerminalDevice		m_Terminal;
+	CSoundBaseDevice	*m_pSound;		// created with new in Run()
+	COscillator		m_Tone;			// 440 Hz sine (from Circle sample 34-sounddevices)
+	unsigned		m_nToneFrame;		// frame position in the tone/pause cycle
 };
 
 #endif
