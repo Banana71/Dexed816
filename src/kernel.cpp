@@ -50,7 +50,11 @@ CKernel::CKernel (void)
 :	m_Logger (LogDebug),
 	m_I2CMaster (I2C_MASTER_DEVICE, FALSE, I2C_MASTER_CONFIG),
 	m_Display (&m_I2CMaster, SSD1306_WIDTH, SSD1306_HEIGHT, SSD1306_I2C_ADDRESS),
-	m_Terminal (&m_Display)
+	// Font8x12 has a character cell of 8x15 pixels (height 12 + extra_height 3),
+	// so two text rows (30 of 32 pixels) and 16 columns fit on the display.
+	// The default Font8x16 would be 19 pixels high -> only ONE text row, and
+	// every "\n" would scroll the first line away.
+	m_Terminal (&m_Display, 0, Font8x12)
 {
 	m_ActLED.Blink (5);		// show we are alive
 }

@@ -26,6 +26,7 @@
 
 #include <circle/actled.h>
 #include <circle/devicenameservice.h>
+#include <circle/font.h>
 #include <circle/i2cmaster.h>
 #include <circle/logger.h>
 #include <circle/macros.h>

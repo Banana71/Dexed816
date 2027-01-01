@@ -88,15 +88,20 @@ unangetastet und ist für die spätere MIDI-Kommunikation reserviert.
 | Controller | SSD1306, 128 × 32 Pixel, I²C-Adresse **0x3C** |
 | Verdrahtung | SDA = GPIO2 (Pin 3), SCL = GPIO3 (Pin 5) |
 | Circle-Treiber | `CI2CMaster(1, FALSE, 0)` → I²C-Gerät 1, Konfiguration 0 = GPIO2/GPIO3 (Pi 2/3/4), 100 kHz |
-| Anzeige | `CSSD1306Display` + `CTerminalDevice` (Font 8×16 → 16 Spalten, 2 Zeilen) |
+| Anzeige | `CSSD1306Display` + `CTerminalDevice` mit **`Font8x12`** (Zeichenzelle 8 × 15 px → 16 Spalten, 2 Zeilen) |
 
 Ablauf der Initialisierung (jede Meldung erscheint erst nach dem erfolgreichen Schritt):
 
 ```
 DEXED816 BOOT   /  Circle OK        (Circle initialisiert, I²C + Display arbeiten)
 DEXED816 BOOT   /  I2C OK
-Dexed816 0.2.0  /  SSD1306 READY    (Endzustand, danach 1-Hz-Heartbeat der Act-LED)
+Dexed816 0.2.1  /  SSD1306 READY    (Endzustand, danach 1-Hz-Heartbeat der Act-LED)
 ```
+
+Zum Font: `CTerminalDevice` nutzt standardmäßig `Font8x16` – dessen Zeichenzelle ist
+wegen `extra_height = 3` **19 px** hoch, in 32 px Höhe passt also nur **eine** Zeile
+(jedes `\n` scrollt die erste Zeile weg). Deshalb ist `Font8x12` (Zelle 8 × 15 px)
+fest eingestellt: 2 Zeilen à 15 px, 16 Spalten.
 
 Schlägt ein Schritt fehl, ist noch kein Ausgabemedium verfügbar; der Fehler wird
 über die **Act-LED** signalisiert (n Blinks, dann 1,5 s Pause, endlos):
@@ -133,6 +138,6 @@ git submodule foreach --recursive "git config core.autocrlf false"
 
 ## Nächste Schritte (noch offen)
 
-- Neues Image (v0.2.0) in GitHub Actions bauen, auf SD-Karte schreiben, SSD1306-Anzeige auf dem Pi 3 Model A+ prüfen
+- Neues Image (v0.2.1) in GitHub Actions bauen, auf SD-Karte schreiben, SSD1306-Anzeige auf dem Pi 3 Model A+ prüfen
 - Danach: I²S-/PCM5102-Audioausgabe, erst anschließend Synth_Dexed-Integration
 - GPL-3.0-Lizenztext (`LICENSE`) für Dexed816 ergänzen (Circle ist GPL-3.0)
