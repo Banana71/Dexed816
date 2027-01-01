@@ -1,0 +1,95 @@
+name: build-pi3
+
+# Builds the Dexed816 Circle boot-test image for the Raspberry Pi 3 (AArch64)
+# and packages the SD card files required by Circle's boot configuration.
+#
+# All inputs are pinned:
+#   Circle      master = 20bc3101116de089a9a6deb6d5d909725cbf26be  (Release 51.1.1)
+#   Synth_Dexed 2.0    = 0dfa716f14924c72357cd858bb33972f742bc827  (submodule only, not built yet)
+#   Toolchain   Arm GNU Toolchain 15.2.Rel1, aarch64-none-elf (SHA256 checked)
+#   Firmware    revision pinned inside third_party/Circle/boot/Makefile
+#
+# See docs/THIRD_PARTY_MIRRORS.md for the upstream/mirror URLs and update rules.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CIRCLE_COMMIT: 20bc3101116de089a9a6deb6d5d909725cbf26be
+  SYNTH_DEXED_COMMIT: 0dfa716f14924c72357cd858bb33972f742bc827
+  TOOLCHAIN_URL: https://developer.arm.com/-/media/Files/downloads/gnu/15.2.rel1/binrel/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-elf.tar.xz
+  TOOLCHAIN_SHA256: 66f7ce7c1bf662f589a4caf440812375f3cd8000a033ccf0971127a0726d6921
+  TOOLCHAIN_DIR: arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-elf
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout Dexed816
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Check submodule pins
+        run: |
+          circle=$(git ls-tree HEAD third_party/Circle | awk '{print $3}')
+          synth=$(git ls-tree HEAD third_party/Synth_Dexed | awk '{print $3}')
+          echo "Circle      : $circle"
+          echo "Synth_Dexed : $synth"
+          test "$circle" = "$CIRCLE_COMMIT"
+          test "$synth"  = "$SYNTH_DEXED_COMMIT"
+
+      # Only the two pinned top-level submodules are needed.
+      # Circle's nested submodules (addon/wlan/hostap, addon/lvgl/lvgl)
+      # are not required for this build and are intentionally not fetched.
+      - name: Checkout pinned submodules
+        run: git submodule update --init third_party/Circle third_party/Synth_Dexed
+
+      - name: Install Arm GNU toolchain 15.2.Rel1 (aarch64-none-elf)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/toolchain.tar.xz" "$TOOLCHAIN_URL"
+          echo "$TOOLCHAIN_SHA256  $RUNNER_TEMP/toolchain.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/toolchain.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$TOOLCHAIN_DIR/bin" >> "$GITHUB_PATH"
+
+      - name: Configure Circle (AArch64, Raspberry Pi 3)
+        run: cp config/circle-config.mk third_party/Circle/Config.mk
+
+      - name: Build Circle libraries
+        run: |
+          cd third_party/Circle
+          ./makeall -j"$(nproc)"
+
+      - name: Build Dexed816 kernel
+        run: make -C src
+
+      - name: Download Raspberry Pi firmware (revision pinned in Circle's boot/Makefile)
+        run: make -C third_party/Circle/boot firmware
+
+      - name: Assemble SD card files
+        run: |
+          set -eux
+          mkdir -p build/sdcard
+          cp src/kernel8.img                            build/sdcard/
+          cp third_party/Circle/boot/bootcode.bin       build/sdcard/
+          cp third_party/Circle/boot/start.elf          build/sdcard/
+          cp third_party/Circle/boot/fixup.dat          build/sdcard/
+          cp third_party/Circle/boot/LICENCE.broadcom   build/sdcard/
+          cp third_party/Circle/boot/COPYING.linux      build/sdcard/
+          cp third_party/Circle/boot/config64.txt       build/sdcard/config.txt
+          cp boot/cmdline.txt                           build/sdcard/
+          ls -l build/sdcard
+
+      - name: Upload SD card files
+        uses: actions/upload-artifact@v4
+        with:
+          name: dexed816-pi3-boot-${{ github.sha }}-circle51.1.1
+          path: build/sdcard
+          if-no-files-found: error

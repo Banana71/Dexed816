@@ -1,0 +1,15 @@
+# Build artifacts (Circle / GCC)
+*.o
+*.d
+*.elf
+*.img
+*.lst
+*.map
+*.a
+
+# CI output / SD card staging
+/build/
+
+# Local toolchain, IDE
+.vscode/
+.idea/

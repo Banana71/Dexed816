@@ -1,0 +1,6 @@
+[submodule "third_party/Circle"]
+	path = third_party/Circle
+	url = https://github.com/Banana71/Circle.git
+[submodule "third_party/Synth_Dexed"]
+	path = third_party/Synth_Dexed
+	url = https://github.com/Banana71/Synth_Dexed.git

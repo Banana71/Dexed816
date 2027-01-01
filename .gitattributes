@@ -1,0 +1,6 @@
+# Circle's build needs LF line endings in sources and makefiles.
+# Normalize our own text files to LF in the repository and in the work tree.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
