@@ -5,8 +5,10 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-01** – v0.4.3: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
-I²C, 440-Hz-Testton über I²S/PCM5102 sowie WLAN, FatFs-SD-Karte und FTP-Server.
+Stand: **2027-01-01** – v0.4.4: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+I²C, 440-Hz-Testton über I²S/PCM5102 sowie WLAN, FatFs-SD-Karte und FTP-Server
+(ab v0.4.4 mit optionalem, geschütztem `dexed816.ini` für die FTP-Zugangsdaten, damit
+`minidexed.ini` per FTP kopiert werden kann).
 Synth_Dexed ist eingebunden, wird aber noch nicht initialisiert.
 
 ## Feste externe Stände
@@ -42,7 +44,8 @@ src/net/nettask.*       Netzwerk-Task (Status, DHCP, FTP-Start)
 src/net/ftpserver.*     FTP-Listener (Port 21, max. 1 Client)   [Basis: mt32-pi]
 src/net/ftpworker.*     FTP-Session und Dateioperationen        [Basis: mt32-pi]
 src/net/ftppath.*       Pfadnormalisierung/-validierung, Denylist
-config/              circle-config.mk, minidexed.ini.sample, wpa_supplicant.conf.sample
+config/              circle-config.mk, minidexed.ini.sample, wpa_supplicant.conf.sample,
+                     dexed816.ini.sample (FTP-Zugangsdaten, geschützt)
 third_party/Circle/      Submodul, Pin 20bc3101… (Circle 51.1.1)
 third_party/Synth_Dexed/ Submodul, Pin 0dfa716f… (Release 2.0), noch nicht eingebunden
 .github/workflows/build-pi3.yml   CI-Build (AArch64, Raspberry Pi 3)
@@ -102,6 +105,7 @@ Referenz-Build ist der GitHub-Actions-Workflow `.github/workflows/build-pi3.yml`
 | `firmware/brcmfmac43455-sdio.raspberrypi,5-model-b.*` | WLAN-Firmware Raspberry Pi 5 (gleicher Inhalt) |
 | `wpa_supplicant.conf` | **vom Anwender** aus `wpa_supplicant.conf.sample` erstellt (SSID/Passwort) |
 | `minidexed.ini` | **vom Anwender** aus `minidexed.ini.sample` erstellt (Netzwerk/FTP) |
+| `dexed816.ini` | **optional, empfohlen:** vom Anwender aus `dexed816.ini.sample` erstellt (nur `FTPUsername`/`FTPPassword`) |
 
 Keine weitere Device-Tree-Datei nötig: die gepinnte Firmware enthält für den
 Raspberry Pi 3 keine separate `bcm2710-rpi-3-a-plus.dtb`, Circle nutzt die im
@@ -250,7 +254,7 @@ Beispiel: `config/minidexed.ini.sample`):
 | `NetworkHostname` | `dexed816` | Hostname für DHCP |
 | `NetworkIPAddress` / `NetworkSubnetMask` / `NetworkDefaultGateway` / `NetworkDNSServer` | – | nur bei `NetworkDHCP=0` |
 | `NetworkFTPEnabled` | 0 | 1 = FTP-Server starten |
-| `FTPUsername` / `FTPPassword` | – | **beide Pflicht**; fehlt eines → kein FTP-Start (`FTP NO CRED`) |
+| `FTPUsername` / `FTPPassword` | – | **beide Pflicht**; fehlt eines → kein FTP-Start (`FTP NO CRED`). Empfohlen: in `dexed816.ini` (siehe unten), sonst in `minidexed.ini` |
 | `NetworkMDNSEnabled` | 0 | 1 = `_ftp._tcp` per `CmDNSPublisher` ankündigen |
 
 **Sicherheit (wichtig):** FTP überträgt Benutzername, Passwort und Daten **unverschlüsselt**.
@@ -260,8 +264,9 @@ Nur für ein vertrauenswürdiges lokales Netz gedacht – **keine Portweiterleit
 - Pfadvalidierung vor jeder Dateioperation: `..` wird aufgelöst und am SD-Root abgeschnitten,
   `:`, `\`, Steuerzeichen und überlange Namen werden abgelehnt → kein Ausbruch aus `SD:`.
 - **Geschützte Dateien** (in jedem Verzeichnis, Groß/Kleinschreibung egal): `wpa_supplicant.conf`
-  und `minidexed.ini` → **kein Download, kein SIZE, kein Umbenennen, kein Löschen, nicht in LIST/NLST**.
-  Upload ist erlaubt (atomar, siehe unten).
+  und `dexed816.ini` → **kein Download, kein SIZE, kein Umbenennen, kein Löschen, nicht in LIST/NLST**.
+  Upload ist erlaubt (atomar, siehe unten). `minidexed.ini` ist nur dann geschützt, wenn die
+  FTP-Zugangsdaten **nicht** in `dexed816.ini` stehen (siehe „minidexed.ini per FTP kopieren“).
 - **Atomarer Upload:** Daten gehen in `<ziel>.dxpart`, danach `f_sync`/`f_close`, erst dann wird die
   vorhandene Zieldatei gelöscht und die Temp-Datei umbenannt. Bei Abbruch/Fehler bleibt das Original
   unverändert, die `.dxpart`-Datei wird entfernt und nie in Listings gezeigt.
@@ -271,6 +276,28 @@ Nur für ein vertrauenswürdiges lokales Netz gedacht – **keine Portweiterleit
   ist (MSS 1460 B). Deshalb sind alle Empfangspuffer des FTP-Servers **2048 Bytes**
   (`m_DataBuffer`, Kommando- und Kontrollpuffer) – mit 512 B wurden vorher ~65 % der
   Upload-Daten verworfen (12,3 MB gesendet → 4,3 MB gespeichert).
+
+**`minidexed.ini` per FTP kopieren (ab v0.4.4):**
+1. `dexed816.ini.sample` auf die SD-Karte kopieren, in `dexed816.ini` umbenennen und
+   `FTPUsername`/`FTPPassword` eintragen (die gleichen Zugangsdaten wie bisher).
+2. `FTPUsername`/`FTPPassword` aus `minidexed.ini` **entfernen** (oder auskommentieren) –
+   sonst steht das Passwort weiter in einer dann frei lesbaren Datei.
+3. Neu starten. Dexed816 liest die Zugangsdaten jetzt aus `dexed816.ini`; `minidexed.ini`
+   ist damit ein normales Konfigurationsfile: **sichtbar in LIST/NLST, Download (RETR),
+   SIZE, Umbenennen, Löschen und atomarer Upload** sind erlaubt – also mit Total Commander
+   oder FileZilla einfach kopierbar. `dexed816.ini` und `wpa_supplicant.conf` bleiben geschützt.
+
+Hinweis: Die Schutz-Entscheidung fällt **beim Start**. Lädt man `dexed816.ini` erst während
+einer FTP-Sitzung hoch, wird `minidexed.ini` erst nach dem nächsten Neustart frei.
+Ohne `dexed816.ini` bleibt alles wie bisher (Zugangsdaten aus `minidexed.ini`,
+`minidexed.ini` geschützt).
+
+**Warum nicht in `wpa_supplicant.conf`?** Das wurde geprüft und ist **nicht** möglich:
+Circle baut wpa_supplicant ohne `WPA_IGNORE_CONFIG_ERRORS` (`wpa_supplicant/Makefile.circle`).
+Ein unbekannter globaler Eintrag wie `FTPUsername=admin` erzeugt in
+`wpa_config_process_global()` einen Fehler (`unknown global field`), `wpa_config_read()`
+zählt ihn auf `errors` und verwirft dann die **komplette** Konfiguration (`config = NULL`) –
+das WLAN würde gar nicht mehr starten.
 
 **Anzeige (SSD1306, 16×2):** `DEXED816 / WLAN INIT` → `DEXED816 / WLAN CONNECT` →
 `IP 192.168.1.10 / FTP READY`. Weitere Zustände: `FTP OFF`, `FTP NO CRED`, `FTP FAIL`,

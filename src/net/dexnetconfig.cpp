@@ -22,14 +22,17 @@
 #include <circle/util.h>
 
 const char *const CDexNetConfig::ConfigFile = "SD:/minidexed.ini";
+const char *const CDexNetConfig::SecretFile = "SD:/dexed816.ini";
 
 CDexNetConfig::CDexNetConfig (FATFS *pFileSystem)
 :	m_Properties (ConfigFile, pFileSystem),
+	m_SecretProperties (SecretFile, pFileSystem),
 	m_bNetworkEnabled (FALSE),
 	m_bDHCP (TRUE),
 	m_bFTPEnabled (FALSE),
 	m_bMDNSEnabled (FALSE),
 	m_bDebugEnabled (FALSE),
+	m_bSecretFileLoaded (FALSE),
 	m_NetworkType ("wlan"),
 	m_Hostname ("dexed816"),
 	m_FTPUsername (""),
@@ -64,6 +67,22 @@ boolean CDexNetConfig::Load (void)
 	// Credentials are only kept in memory, they are never logged or displayed
 	m_FTPUsername	   = m_Properties.GetString ("FTPUsername", "");
 	m_FTPPassword	   = m_Properties.GetString ("FTPPassword", "");
+
+	// Optional separate secret file SD:/dexed816.ini. If it provides the FTP
+	// credentials, minidexed.ini contains no secrets and may be accessed via FTP.
+	if (m_SecretProperties.Load ())
+	{
+		const char *pUser = m_SecretProperties.GetString ("FTPUsername", "");
+		const char *pPass = m_SecretProperties.GetString ("FTPPassword", "");
+
+		if (   pUser != 0 && pPass != 0
+		    && strlen (pUser) > 0 && strlen (pPass) > 0)
+		{
+			m_FTPUsername = pUser;
+			m_FTPPassword = pPass;
+			m_bSecretFileLoaded = TRUE;
+		}
+	}
 
 	m_bHasIP       = ReadIPAddress ("NetworkIPAddress", m_IPAddress);
 	m_bHasNetMask  = ReadIPAddress ("NetworkSubnetMask", m_NetMask);

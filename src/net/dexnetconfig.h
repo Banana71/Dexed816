@@ -32,6 +32,7 @@ class CDexNetConfig
 {
 public:
 	static const char *const ConfigFile;		///< "SD:/minidexed.ini"
+	static const char *const SecretFile;		///< "SD:/dexed816.ini" (FTP credentials)
 
 public:
 	/// \param pFileSystem Mounted FatFs file system (volume "SD")
@@ -59,17 +60,23 @@ public:
 	boolean IsMDNSEnabled (void) const	{ return m_bMDNSEnabled; }
 	boolean IsDebugEnabled (void) const	{ return m_bDebugEnabled; }
 
+	/// \return Were the FTP credentials read from the separate file dexed816.ini?
+	/// \note If yes, minidexed.ini contains no secrets and may be accessed via FTP.
+	boolean IsFTPSecretExternal (void) const { return m_bSecretFileLoaded; }
+
 private:
 	boolean ReadIPAddress (const char *pName, u8 *pAddress);
 
 private:
 	CPropertiesFatFsFile m_Properties;
+	CPropertiesFatFsFile m_SecretProperties;	// optional SD:/dexed816.ini
 
 	boolean m_bNetworkEnabled;
 	boolean m_bDHCP;
 	boolean m_bFTPEnabled;
 	boolean m_bMDNSEnabled;
 	boolean m_bDebugEnabled;
+	boolean m_bSecretFileLoaded;
 
 	CString m_NetworkType;
 	CString m_Hostname;

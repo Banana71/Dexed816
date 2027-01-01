@@ -145,6 +145,7 @@ jobs:
           cp build/wlanfw/*                             build/sdcard/firmware/
           cp config/wpa_supplicant.conf.sample          build/sdcard/
           cp config/minidexed.ini.sample                build/sdcard/
+          cp config/dexed816.ini.sample                 build/sdcard/
           ls -lR build/sdcard
 
       - name: Upload SD card files

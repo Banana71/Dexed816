@@ -33,6 +33,10 @@ public:
 	static const unsigned MaxNameLength = 255;	///< maximum length of a name (FF_MAX_LFN)
 
 public:
+	/// \brief Protection of minidexed.ini (enabled by default)
+	/// \param bProtected FALSE, if the credentials are stored in the separate
+	///	  file dexed816.ini, so minidexed.ini contains no secrets
+	static void SetMiniDexedProtected (boolean bProtected);
 	/// \brief Normalise a path from a FTP command
 	/// \param rCurrent Current FTP directory (must be normalised, e.g. "/" or "/dir")
 	/// \param pInput Path from the FTP command (absolute or relative to rCurrent)

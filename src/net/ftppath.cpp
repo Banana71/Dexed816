@@ -24,12 +24,20 @@
 // Files, which contain credentials and must not be downloaded via FTP
 static const char *const ProtectedNames[] =
 {
-	"wpa_supplicant.conf",
-	"minidexed.ini",
+	"wpa_supplicant.conf",		// WLAN passphrase
+	"dexed816.ini",			// FTP credentials (separate secret file)
 };
+
+// minidexed.ini contains the FTP credentials only, if no separate dexed816.ini exists
+static boolean s_bMiniDexedProtected = TRUE;
 
 // Suffix of temporary files, which are created while a file is uploaded
 static const char UploadTempSuffix[] = ".dxpart";
+
+void CFTPPath::SetMiniDexedProtected (boolean bProtected)
+{
+	s_bMiniDexedProtected = bProtected;
+}
 
 boolean CFTPPath::Normalize (const CString &rCurrent, const char *pInput,
 			     char *pOut, size_t nOutSize)
@@ -203,6 +211,13 @@ boolean CFTPPath::IsProtected (const char *pFTPPath)
 		{
 			return TRUE;
 		}
+	}
+
+	// minidexed.ini is only protected, if it contains the FTP credentials
+	if (   s_bMiniDexedProtected
+	    && strcasecmp (pName, "minidexed.ini") == 0)
+	{
+		return TRUE;
 	}
 
 	return FALSE;

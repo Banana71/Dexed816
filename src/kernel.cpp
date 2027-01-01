@@ -26,6 +26,7 @@
 #include <circle/timer.h>
 #include <circle/util.h>
 #include "net/netlog.h"
+#include "net/ftppath.h"
 #include "version.h"
 
 //
@@ -151,6 +152,10 @@ TShutdownMode CKernel::Run (void)
 				}
 
 				CNetLog::Initialize (&m_FileSystem, m_pNetConfig->IsDebugEnabled ());
+
+				// minidexed.ini only has to be protected, if it contains the
+				// FTP credentials (no separate SD:/dexed816.ini)
+				CFTPPath::SetMiniDexedProtected (!m_pNetConfig->IsFTPSecretExternal ());
 			}
 		}
 	}
