@@ -33,6 +33,7 @@
 #include <circle/sound/i2ssoundbasedevice.h>
 #include <circle/sound/soundbasedevice.h>
 #include <circle/terminal.h>
+#include <circle/timer.h>
 #include <display/ssd1306display.h>
 #include <circle/types.h>
 #include "config.h"
@@ -78,7 +79,8 @@ private:
 	// do not change this order
 	CActLED			m_ActLED;
 	CDeviceNameService	m_DeviceNameService;
-	CLogger			m_Logger;		// deliberately without output target
+	CLogger			m_Logger;		// no target until the display is up
+	CTimer			m_Timer;		// required by CI2SSoundBaseDevice (CTimer::Get())
 	CI2CMaster		m_I2CMaster;
 	CSSD1306Display		m_Display;
 	CTerminalDevice		m_Terminal;

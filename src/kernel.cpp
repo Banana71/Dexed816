@@ -51,7 +51,8 @@
 #define ERROR_SOUND_STOPPED	7	// I2S/DMA stopped unexpectedly
 
 CKernel::CKernel (void)
-:	m_Logger (LogDebug),
+:	m_Logger (LogWarning),
+	m_Timer (CInterruptSystem::Get ()),
 	m_I2CMaster (I2C_MASTER_DEVICE, FALSE, I2C_MASTER_CONFIG),
 	m_Display (&m_I2CMaster, SSD1306_WIDTH, SSD1306_HEIGHT, SSD1306_I2C_ADDRESS),
 	// Font8x12 has a character cell of 8x15 pixels (height 12 + extra_height 3),
@@ -76,7 +77,11 @@ boolean CKernel::Initialize (void)
 	// initialisation is done step by step in Run(), because the result of each
 	// step has to be shown on the display, which requires I2C and the display
 	// to be working.
-	return TRUE;
+	//
+	// The timer must exist before the I2S sound device is created:
+	// CI2SSoundBaseDevice calls CTimer::Get()->usDelay() in its constructor
+	// and CTimer::Get() asserts, if no CTimer object has been created.
+	return m_Timer.Initialize ();
 }
 
 TShutdownMode CKernel::Run (void)
@@ -107,6 +112,11 @@ TShutdownMode CKernel::Run (void)
 	}
 
 	m_Terminal.Write ("\x1B[?25l", 6);		// cursor off
+
+	// Make Circle panic/error messages (e.g. failed assertions) visible on the
+	// display instead of hanging silently. SetNewTarget() does not print the
+	// logger banner; the log level is LogWarning (see constructor).
+	m_Logger.SetNewTarget (&m_Terminal);
 
 	// All steps above have succeeded - only now their results are shown.
 	// Note: "Circle init..." cannot be displayed, because there is no output

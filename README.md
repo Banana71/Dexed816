@@ -152,6 +152,7 @@ Der Raspberry Pi 3 ist I²S-**Master** und gibt einen 440-Hz-Sinuston aus
 | DMA-Chunk | `CHUNK_SIZE` = 3840 Wörter = 1920 Frames = 40 ms |
 | Queue | `AllocateQueue(100)` → 100 ms, wird alle 50 ms nachgefüllt |
 | Interrupts | `CInterruptSystem::Get()` (von Circles `sysinit()` bereits initialisiert) |
+| Timer | `CTimer m_Timer (CInterruptSystem::Get())` + `m_Timer.Initialize()` – **Pflicht**: `CI2SSoundBaseDevice` ruft im Konstruktor `CTimer::Get()->usDelay()` und `CTimer::Get()` hat `assert (s_pThis != 0)` |
 | I²C | **nicht** verwendet – kein DAC-Controller, der Bus bleibt beim SSD1306 |
 
 **I²S-GPIO-Belegung** (verifiziert in `lib/sound/i2ssoundbasedevice.cpp`: `nPinBase = 18`, ALT0):
@@ -188,6 +189,10 @@ COscillator (440 Hz Sinus, Phase bleibt über Blockgrenzen erhalten)
   ein `CScheduler` (`lib/sched`) wird nicht benötigt und nicht gelinkt.
 - Latenz: 2 DMA-Puffer à 40 ms ≈ 80 ms.
 - Kein LFO, keine Modulation, keine Klangsteuerung – reiner Testton.
+- **Assert-Diagnose:** Ab v0.3.1 schreibt `CLogger` (Level `LogWarning`) auf das
+  Display (`SetNewTarget(&m_Terminal)`). Schlägt eine Circle-Assertion fehl, erscheint
+  „assertion failed: …" auf dem OLED, statt dass der Start still hängen bleibt
+  (genau das war die Ursache in v0.3.0: fehlender `CTimer`).
 
 ## Hinweis für Windows-Arbeitsplätze
 
@@ -201,6 +206,6 @@ git submodule foreach --recursive "git config core.autocrlf false"
 
 ## Nächste Schritte (noch offen)
 
-- Neues Image (v0.3.0) in GitHub Actions bauen, auf SD-Karte schreiben, 440-Hz-Ton am PCM5102 hören
+- Neues Image (v0.3.1) in GitHub Actions bauen, auf SD-Karte schreiben, 440-Hz-Ton am PCM5102 hören
 - Erst danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`)
 - GPL-3.0-Lizenztext (`LICENSE`) für Dexed816 ergänzen (Circle ist GPL-3.0)
