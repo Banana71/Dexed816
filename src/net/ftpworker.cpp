@@ -750,39 +750,32 @@ static boolean IsHiddenName (const char *pName)
 	       || CFTPPath::IsProtected (pName);
 }
 
-static void FormatDate (u16 nDate, char *pBuffer, size_t nSize)
+// Date and time in the format, which "ls -l" (UNIX) uses (e.g. "Jan  1 12:34")
+static const char *const MonthNames[12] =
 {
-	unsigned nYear  = (1980 + (nDate >> 9)) % 100;
-	unsigned nMonth = (nDate >> 5) & 0x0F;
-	unsigned nDay   = nDate & 0x1F;
+	"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+	"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+};
 
-	if (nMonth == 0) nMonth = 1;
-	if (nDay == 0)   nDay = 1;
-
-	CString String;
-	String.Format ("%02u-%02u-%02u", nMonth, nDay, nYear);
-
-	strncpy (pBuffer, (const char *) String, nSize - 1);
-	pBuffer[nSize - 1] = '\0';
-}
-
-static void FormatTime (u16 nTime, char *pBuffer, size_t nSize)
+static void FormatUnixTimestamp (u16 nDate, u16 nTime, char *pBuffer, size_t nSize)
 {
+	unsigned nMonth  = (nDate >> 5) & 0x0F;
+	unsigned nDay    = nDate & 0x1F;
 	unsigned nHour   = (nTime >> 11) & 0x1F;
 	unsigned nMinute = (nTime >> 5) & 0x3F;
-	const char *pSuffix = nHour < 12 ? "AM" : "PM";
 
-	if (nHour == 0)
+	if (nMonth < 1 || nMonth > 12)
 	{
-		nHour = 12;
+		nMonth = 1;
 	}
-	else if (nHour >= 12)
+
+	if (nDay < 1)
 	{
-		nHour -= 12;
+		nDay = 1;
 	}
 
 	CString String;
-	String.Format ("%02u:%02u%s", nHour, nMinute, pSuffix);
+	String.Format ("%s %2u %02u:%02u", MonthNames[nMonth-1], nDay, nHour, nMinute);
 
 	strncpy (pBuffer, (const char *) String, nSize - 1);
 	pBuffer[nSize - 1] = '\0';
@@ -1073,21 +1066,18 @@ boolean CFTPWorker::List (const char *pArgs)
 
 		if (!IsHiddenName (pName))
 		{
-			char Date[16];
-			char Time[16];
-			FormatDate (FileInfo.fdate, Date, sizeof Date);
-			FormatTime (FileInfo.ftime, Time, sizeof Time);
+			char Timestamp[24];
+			FormatUnixTimestamp (FileInfo.fdate, FileInfo.ftime,
+					     Timestamp, sizeof Timestamp);
 
+			// UNIX "ls -l" format (matches "SYST: UNIX Type: L8")
 			CString Line;
-			if ((FileInfo.fattrib & AM_DIR) != 0)
-			{
-				Line.Format ("%-9s %-13s %-14s %s\r\n", Date, Time, "<DIR>", pName);
-			}
-			else
-			{
-				Line.Format ("%-9s %-13s %u %s\r\n", Date, Time,
-					     (unsigned) FileInfo.fsize, pName);
-			}
+			Line.Format ("%s %3u %-4s %-4s %10u %s %s\r\n",
+				     (FileInfo.fattrib & AM_DIR) != 0
+					? "drwxr-xr-x" : "-rw-r--r--",
+				     1, "ftp", "ftp",
+				     (unsigned) FileInfo.fsize,
+				     Timestamp, pName);
 
 			if (pDataSocket->Send ((const char *) Line, Line.GetLength (), 0) < 0)
 			{

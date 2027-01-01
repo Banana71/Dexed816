@@ -5,7 +5,7 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-01** – v0.4.1: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+Stand: **2027-01-01** – v0.4.2: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
 I²C, 440-Hz-Testton über I²S/PCM5102 sowie WLAN, FatFs-SD-Karte und FTP-Server.
 Synth_Dexed ist eingebunden, wird aber noch nicht initialisiert.
 
@@ -236,7 +236,7 @@ Circle sysinit → I2C/SSD1306 → SD-Karte (SDHOST) + minidexed.ini → I2S/440
 | Netzwerk | `CNetSubSystem(…, NetDeviceTypeWLAN)`, DHCP (oder statisch), Hostname aus INI |
 | Authentifizierung | `CWPASupplicant("SD:/wpa_supplicant.conf")` (Circle-Format, Datei vom Anwender) |
 | SD-Karte | `CEMMCDevice` (auf Pi 3 standardmäßig **SDHOST**, EMMC bleibt für WLAN-SDIO) + `f_mount("SD:")` + FatFs (`FF_USE_LFN 3`, `FF_FS_REENTRANT 1`) |
-| FTP | Port **21**, PASV-Port **9000** (fest), max. **1** Client, Idle-Timeout 60 s |
+| FTP | Port **21**, PASV-Port **9000** (fest), max. **1** Client, Idle-Timeout 60 s; `LIST` im **UNIX-`ls -l`-Format** (passend zu `SYST UNIX Type: L8`, wird von FileZilla und Total Commander erkannt) |
 | Audio | Queue **1000 ms** (`AllocateQueue(1000)`), Nachfüllung alle 50 ms per `CScheduler::MsSleep`, `Yield()` in allen Transfer-Schleifen |
 
 **Konfiguration** – `SD:/minidexed.ini` (nur lesen, wird nie von Dexed816 geschrieben;
