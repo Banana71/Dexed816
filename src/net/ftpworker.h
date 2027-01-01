@@ -77,6 +77,8 @@ private:
 	boolean RenameFrom (const char *pArgs);
 	boolean RenameTo (const char *pArgs);
 	boolean Size (const char *pArgs);
+	boolean Features (const char *pArgs);
+	boolean Options (const char *pArgs);
 	boolean NoOp (const char *pArgs);
 	boolean Bye (const char *pArgs);
 

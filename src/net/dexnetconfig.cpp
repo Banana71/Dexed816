@@ -29,6 +29,7 @@ CDexNetConfig::CDexNetConfig (FATFS *pFileSystem)
 	m_bDHCP (TRUE),
 	m_bFTPEnabled (FALSE),
 	m_bMDNSEnabled (FALSE),
+	m_bDebugEnabled (FALSE),
 	m_NetworkType ("wlan"),
 	m_Hostname ("dexed816"),
 	m_FTPUsername (""),
@@ -55,6 +56,7 @@ boolean CDexNetConfig::Load (void)
 	m_bDHCP		   = m_Properties.GetNumber ("NetworkDHCP", 1) != 0;
 	m_bFTPEnabled	   = m_Properties.GetNumber ("NetworkFTPEnabled", 0) != 0;
 	m_bMDNSEnabled	   = m_Properties.GetNumber ("NetworkMDNSEnabled", 0) != 0;
+	m_bDebugEnabled	   = m_Properties.GetNumber ("NetworkDebug", 0) != 0;
 
 	m_NetworkType	   = m_Properties.GetString ("NetworkType", "wlan");
 	m_Hostname	   = m_Properties.GetString ("NetworkHostname", "dexed816");

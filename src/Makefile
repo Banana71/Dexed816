@@ -20,7 +20,7 @@ CIRCLEHOME = ../third_party/Circle
 
 OBJS	= main.o kernel.o oscillator.o statusdisplay.o \
 	  net/dexnetconfig.o net/netmanager.o net/nettask.o \
-	  net/ftpserver.o net/ftpworker.o net/ftppath.o
+	  net/ftpserver.o net/ftpworker.o net/ftppath.o net/netlog.o
 
 LIBS	= $(CIRCLEHOME)/addon/display/libdisplay.a \
 	  $(CIRCLEHOME)/addon/wlan/hostap/wpa_supplicant/libwpa_supplicant.a \

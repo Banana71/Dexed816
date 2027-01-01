@@ -57,6 +57,7 @@ public:
 	const char *GetFTPUsername (void) const	{ return (const char *) m_FTPUsername; }
 	const char *GetFTPPassword (void) const	{ return (const char *) m_FTPPassword; }
 	boolean IsMDNSEnabled (void) const	{ return m_bMDNSEnabled; }
+	boolean IsDebugEnabled (void) const	{ return m_bDebugEnabled; }
 
 private:
 	boolean ReadIPAddress (const char *pName, u8 *pAddress);
@@ -68,6 +69,7 @@ private:
 	boolean m_bDHCP;
 	boolean m_bFTPEnabled;
 	boolean m_bMDNSEnabled;
+	boolean m_bDebugEnabled;
 
 	CString m_NetworkType;
 	CString m_Hostname;

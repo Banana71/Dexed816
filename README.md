@@ -5,7 +5,7 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-01** – v0.4.0: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+Stand: **2027-01-01** – v0.4.1: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
 I²C, 440-Hz-Testton über I²S/PCM5102 sowie WLAN, FatFs-SD-Karte und FTP-Server.
 Synth_Dexed ist eingebunden, wird aber noch nicht initialisiert.
 
@@ -281,6 +281,17 @@ entfällt das `IP `-Präfix.
   überbrückt das. Ein einzelner Knackser beim allerersten Boot ist möglich.
 - FTP ist unverschlüsselt (siehe oben) und auf einen Client begrenzt.
 - mDNS ist optional und standardmäßig aus.
+
+**Diagnose (ab v0.4.1):**
+- `SD:/dexed816.log` – wird bei Bedarf geschrieben: Audio-Stall-Ereignisse immer
+  (`AUDIO STALL: <n> of 48000 frames in queue`), der komplette FTP-Dialog nur mit
+  `NetworkDebug=1` (`<` = Kommando vom Client, `>` = Antwort; `PASS` wird maskiert).
+- Ein `AUDIO STALL`-Eintrag bedeutet: die Sound-Queue lief leer (Software-Störung,
+  z. B. ein Task hat zu lange blockiert). **Kein** Eintrag trotz Knacksen deutet auf
+  Datenkorruption oder ein elektrisches Problem hin (z. B. WLAN-Stromspitzen auf der
+  Versorgung des PCM5102).
+- Gegenprobe: `NetworkEnabled=0` in `minidexed.ini` und neu starten. Knackst es dann
+  nicht mehr, hängt es mit der Netzwerk-Aktivität zusammen.
 
 **Herkunft des FTP-Codes:** `src/net/ftpserver.*` und `src/net/ftpworker.*` sind von
 **mt32-pi** (https://github.com/dwhinham/mt32-pi, © 2020-2023 Dale Whinham, GPL-3.0)

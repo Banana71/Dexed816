@@ -43,3 +43,7 @@ FTPPassword=your-secret-password
 
 # 1 = announce the FTP service via mDNS as "_ftp._tcp" (optional)
 NetworkMDNSEnabled=0
+
+# 1 = write a diagnostic log to SD:/dexed816.log (FTP commands and replies;
+#     the password is never logged). Audio stall events are always logged.
+NetworkDebug=0

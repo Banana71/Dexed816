@@ -26,6 +26,7 @@
 //
 #include "ftpworker.h"
 #include "ftppath.h"
+#include "netlog.h"
 
 #include <circle/net/in.h>
 #include <circle/net/netsubsystem.h>
@@ -57,6 +58,8 @@ const CFTPWorker::TFTPCommand CFTPWorker::Commands[] =
 	{ "LIST", &CFTPWorker::List },
 	{ "NLST", &CFTPWorker::ListFileNames },
 	{ "SIZE", &CFTPWorker::Size },
+	{ "FEAT", &CFTPWorker::Features },
+	{ "OPTS", &CFTPWorker::Options },
 	{ "RNFR", &CFTPWorker::RenameFrom },
 	{ "RNTO", &CFTPWorker::RenameTo },
 	{ "NOOP", &CFTPWorker::NoOp },
@@ -107,6 +110,11 @@ boolean CFTPWorker::SendStatus (unsigned nCode, const char *pMessage)
 
 	CString String;
 	String.Format ("%u %s\r\n", nCode, pMessage != 0 ? pMessage : "");
+
+	if (CNetLog::IsVerboseEnabled ())
+	{
+		CNetLog::Write ("> %u %s", nCode, pMessage != 0 ? pMessage : "");
+	}
 
 	return m_pControlSocket->Send ((const char *) String, String.GetLength (), 0) >= 0;
 }
@@ -249,6 +257,19 @@ void CFTPWorker::ProcessCommand (char *pLine)
 		return;
 	}
 
+	if (CNetLog::IsVerboseEnabled ())
+	{
+		// never log the password
+		if (strncasecmp (pLine, "PASS ", 5) == 0)
+		{
+			CNetLog::Write ("< PASS ****");
+		}
+		else
+		{
+			CNetLog::Write ("< %s", pLine);
+		}
+	}
+
 	char *pSavePtr = 0;
 	char *pToken = strtok_r (pLine, " ", &pSavePtr);
 	if (pToken == 0)
@@ -303,7 +324,8 @@ void CFTPWorker::Run (void)
 				break;
 			}
 
-			CScheduler::Get ()->Yield ();
+			// do not spin: the audio task and the network stack need the CPU
+			CScheduler::Get ()->MsSleep (10);
 			continue;
 		}
 
@@ -992,6 +1014,24 @@ boolean CFTPWorker::Size (const char *pArgs)
 	return SendStatus (213, (const char *) String);
 }
 
+boolean CFTPWorker::Features (const char *pArgs)
+{
+	if (m_pControlSocket == 0)
+	{
+		return FALSE;
+	}
+
+	static const char Features[] = "211-Features:\r\n SIZE\r\n PASV\r\n211 End\r\n";
+
+	return m_pControlSocket->Send (Features, sizeof Features - 1, 0) >= 0;
+}
+
+boolean CFTPWorker::Options (const char *pArgs)
+{
+	// e.g. "OPTS UTF8 ON" -> accepted, the server always sends plain ASCII
+	return SendStatus (200, "OK.");
+}
+
 // --- directory listings ---
 
 boolean CFTPWorker::List (const char *pArgs)
@@ -1014,9 +1054,18 @@ boolean CFTPWorker::List (const char *pArgs)
 
 	boolean bOK = TRUE;
 
+	// FatFs path of the current FTP directory (e.g. "SD:/" or "SD:/dir")
+	char FatFsPath[CFTPPath::MaxPathLength + 8];
+	if (!CFTPPath::ToFatFs ((const char *) m_CurrentPath, FatFsPath, sizeof FatFsPath))
+	{
+		delete pDataSocket;
+
+		return SendStatus (550, "Invalid path.");
+	}
+
 	DIR Dir;
 	FILINFO FileInfo;
-	FRESULT Result = f_findfirst (&Dir, &FileInfo, (const char *) m_CurrentPath, "*");
+	FRESULT Result = f_findfirst (&Dir, &FileInfo, FatFsPath, "*");
 
 	while (bOK && Result == FR_OK && FileInfo.fname[0] != '\0')
 	{
@@ -1078,9 +1127,17 @@ boolean CFTPWorker::ListFileNames (const char *pArgs)
 
 	boolean bOK = TRUE;
 
+	char FatFsPath[CFTPPath::MaxPathLength + 8];
+	if (!CFTPPath::ToFatFs ((const char *) m_CurrentPath, FatFsPath, sizeof FatFsPath))
+	{
+		delete pDataSocket;
+
+		return SendStatus (550, "Invalid path.");
+	}
+
 	DIR Dir;
 	FILINFO FileInfo;
-	FRESULT Result = f_findfirst (&Dir, &FileInfo, (const char *) m_CurrentPath, "*");
+	FRESULT Result = f_findfirst (&Dir, &FileInfo, FatFsPath, "*");
 
 	while (bOK && Result == FR_OK && FileInfo.fname[0] != '\0')
 	{

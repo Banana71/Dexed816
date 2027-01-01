@@ -25,6 +25,7 @@
 #include <circle/interrupt.h>
 #include <circle/timer.h>
 #include <circle/util.h>
+#include "net/netlog.h"
 #include "version.h"
 
 //
@@ -148,6 +149,8 @@ TShutdownMode CKernel::Run (void)
 				{
 					// no minidexed.ini: keep the defaults (network disabled)
 				}
+
+				CNetLog::Initialize (&m_FileSystem, m_pNetConfig->IsDebugEnabled ());
 			}
 		}
 	}
@@ -217,15 +220,33 @@ TShutdownMode CKernel::Run (void)
 			FatalError ("I2S STOPPED", ERROR_SOUND_STOPPED);
 		}
 
-		// fill the whole free space of the queue with new data
-		WriteSoundData (nQueueSizeFrames - m_pSound->GetQueueFramesAvail ());
+		// Diagnostic: the queue is refilled every REFILL_MSECS. If it ever ran
+		// low (less than 75 %), something has blocked this loop for a long time
+		// (audio underrun -> audible click).
+		unsigned nFramesAvail = m_pSound->GetQueueFramesAvail ();
+		if (nFramesAvail < (nQueueSizeFrames * 3) / 4)
+		{
+			static unsigned nLastStallLog = 0;
 
-		// heartbeat: 100 ms on, 900 ms off (2 of 20 ticks of 50 ms)
-		if (nTick % 20 == 0)
+			if (CTimer::GetClockTicks () - nLastStallLog >= 1000000)
+			{
+				nLastStallLog = CTimer::GetClockTicks ();
+
+				CNetLog::Write ("AUDIO STALL: %u of %u frames in queue",
+						nFramesAvail, nQueueSizeFrames);
+			}
+		}
+
+		// fill the whole free space of the queue with new data
+		// (nFramesAvail is from just before, so the queue is full afterwards)
+		WriteSoundData (nQueueSizeFrames - nFramesAvail);
+
+		// heartbeat: 100 ms on, 900 ms off (5 of 50 ticks of 20 ms)
+		if (nTick % 50 == 0)
 		{
 			m_ActLED.On ();
 		}
-		else if (nTick % 20 == 2)
+		else if (nTick % 50 == 5)
 		{
 			m_ActLED.Off ();
 		}
