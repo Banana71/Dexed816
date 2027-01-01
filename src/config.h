@@ -29,7 +29,8 @@
 
 #define VOLUME			0.2f			// [0.0, 1.0] -> about 20 % output level
 
-#define QUEUE_SIZE_MSECS	100			// size of the sound queue in milliseconds
+#define QUEUE_SIZE_MSECS	1000			// size of the sound queue in milliseconds (max. of Circle API)
+#define REFILL_MSECS		50			// refill the sound queue every 50 ms
 #define CHUNK_SIZE		(384 * 10)		// I2S DMA chunk size in 32-bit words (40 ms)
 
 #define TONE_FREQUENCY		440.0f			// test tone in Hz (concert A)

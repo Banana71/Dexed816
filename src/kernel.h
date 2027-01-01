@@ -30,14 +30,20 @@
 #include <circle/i2cmaster.h>
 #include <circle/logger.h>
 #include <circle/macros.h>
+#include <circle/sched/scheduler.h>
 #include <circle/sound/i2ssoundbasedevice.h>
 #include <circle/sound/soundbasedevice.h>
 #include <circle/terminal.h>
 #include <circle/timer.h>
 #include <display/ssd1306display.h>
+#include <SDCard/emmc.h>
+#include <fatfs/ff.h>
 #include <circle/types.h>
 #include "config.h"
 #include "oscillator.h"
+#include "statusdisplay.h"
+#include "net/dexnetconfig.h"
+#include "net/nettask.h"
 
 enum TShutdownMode
 {
@@ -87,6 +93,12 @@ private:
 	CSoundBaseDevice	*m_pSound;		// created with new in Run()
 	COscillator		m_Tone;			// 440 Hz sine (from Circle sample 34-sounddevices)
 	unsigned		m_nToneFrame;		// frame position in the tone/pause cycle
+	CEMMCDevice		m_EMMC;			// SD card (SDHOST on Raspberry Pi 3)
+	FATFS			m_FileSystem;
+	CScheduler		m_Scheduler;		// required for the network tasks
+	CStatusDisplay		m_Status;		// status output on the SSD1306
+	CDexNetConfig		*m_pNetConfig;		// network settings from minidexed.ini
+	CNetworkTask		*m_pNetTask;		// brings up WLAN/DHCP/FTP after the audio start
 };
 
 #endif

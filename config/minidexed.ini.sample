@@ -1,0 +1,45 @@
+#
+# minidexed.ini.sample - Dexed816 configuration example
+#
+# Copy this file to the root directory of the SD card and rename it to
+# "minidexed.ini". Dexed816 only READS this file, it never writes it back.
+#
+# IMPORTANT: The file is not downloadable via FTP (it contains the FTP
+# password). Uploading a new version via FTP is allowed and replaces the
+# file in one step.
+#
+
+# --- Network ---
+
+# 1 = bring up the network (WLAN) after the audio has been started
+NetworkEnabled=1
+
+# "wlan" (on-board WLAN of the Raspberry Pi 3, 4, 5)
+# "ethernet" is prepared, but not implemented in this version
+NetworkType=wlan
+
+# 1 = get the IPv4 address via DHCP, 0 = use the static address below
+NetworkDHCP=1
+
+# Host name, which is sent with the DHCP request
+NetworkHostname=dexed816
+
+# Static IPv4 configuration (only used with NetworkDHCP=0)
+NetworkIPAddress=0
+NetworkSubnetMask=0
+NetworkDefaultGateway=0
+NetworkDNSServer=0
+
+# --- FTP server ---
+
+# 1 = start the FTP server (port 21) after the network is up
+NetworkFTPEnabled=1
+
+# Login for the FTP server. Both values MUST be set, otherwise the server
+# does not start. An anonymous login is not possible.
+# NEVER use the example values below!
+FTPUsername=your-ftp-user
+FTPPassword=your-secret-password
+
+# 1 = announce the FTP service via mDNS as "_ftp._tcp" (optional)
+NetworkMDNSEnabled=0

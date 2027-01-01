@@ -4,14 +4,17 @@ name: build-pi3
 # the SD card files required by Circle's boot configuration.
 #
 # v0.3.0: boot test + SSD1306 status display (I2C) + 440 Hz I2S test tone (PCM5102).
-# lib/sound (libsound.a) is built by ./makeall, the SSD1306 driver comes from
-# addon/display and is built in a separate step below.
+# v0.4.0: WLAN (Circle addon/wlan + hostap WPA supplicant), FatFs SD card and
+#         FTP server (port 21, passive 9000); audio keeps running.
 #
 # All inputs are pinned:
 #   Circle      master = 20bc3101116de089a9a6deb6d5d909725cbf26be  (Release 51.1.1)
+#   hostap      gitlink in Circle = 966cab4a3bc958e7ff304a46d91a6172a1bfecaf
+#               (checked out from the mirror Banana71/hostap)
 #   Synth_Dexed 2.0    = 0dfa716f14924c72357cd858bb33972f742bc827  (submodule only, not built yet)
 #   Toolchain   Arm GNU Toolchain 15.2.Rel1, aarch64-none-elf (SHA256 checked)
-#   Firmware    revision pinned inside third_party/Circle/boot/Makefile
+#   Boot FW     revision pinned inside third_party/Circle/boot/Makefile
+#   WLAN FW     RPi-Distro/firmware-nonfree, commit c9d3ae65... (SHA256 checked)
 #
 # See docs/THIRD_PARTY_MIRRORS.md for the upstream/mirror URLs and update rules.
 
@@ -26,10 +29,16 @@ permissions:
 
 env:
   CIRCLE_COMMIT: 20bc3101116de089a9a6deb6d5d909725cbf26be
+  HOSTAP_COMMIT: 966cab4a3bc958e7ff304a46d91a6172a1bfecaf
   SYNTH_DEXED_COMMIT: 0dfa716f14924c72357cd858bb33972f742bc827
   TOOLCHAIN_URL: https://developer.arm.com/-/media/Files/downloads/gnu/15.2.rel1/binrel/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-elf.tar.xz
   TOOLCHAIN_SHA256: 66f7ce7c1bf662f589a4caf440812375f3cd8000a033ccf0971127a0726d6921
   TOOLCHAIN_DIR: arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-elf
+  # WLAN firmware (Raspberry Pi 3 A+/B+, 4: CYW43455; Raspberry Pi 5: 43455 variant)
+  WLAN_FW_BASE: https://github.com/RPi-Distro/firmware-nonfree/raw/c9d3ae6584ab79d19a4f94ccf701e888f9f87a53/debian/config/brcm80211
+  WLAN_FW_BIN_SHA256: 3075cb0bdc4b28ed4f08e01b1a216d0ebc70f4022d9d3272a4a43b3c90456e60
+  WLAN_FW_TXT_SHA256: ca709be81a78bdb6932936374f39943acbd7af07fae6151011127599a3ce9e3d
+  WLAN_FW_CLM_SHA256: 9823842cae9fb9a5dd1e5fb31f595516ec7deee341354bef30bb3026eee29cc1
 
 jobs:
   build:
@@ -51,10 +60,28 @@ jobs:
           test "$synth"  = "$SYNTH_DEXED_COMMIT"
 
       # Only the two pinned top-level submodules are needed.
-      # Circle's nested submodules (addon/wlan/hostap, addon/lvgl/lvgl)
-      # are not required for this build and are intentionally not fetched.
+      # Circle's nested submodule addon/lvgl/lvgl is not required and is
+      # intentionally not fetched.
       - name: Checkout pinned submodules
         run: git submodule update --init third_party/Circle third_party/Synth_Dexed
+
+      # Circle's nested submodule addon/wlan/hostap provides the WPA supplicant.
+      # The URL from Circle's .gitmodules is redirected to the mirror, while the
+      # gitlink commit (966cab4a...) stays unchanged and is verified below.
+      - name: Checkout hostap (Circle nested submodule) from the mirror
+        run: |
+          git -C third_party/Circle \
+              -c submodule."addon/wlan/hostap".url=https://github.com/Banana71/hostap.git \
+              submodule update --init addon/wlan/hostap
+
+      - name: Check hostap pin
+        run: |
+          gitlink=$(git -C third_party/Circle ls-tree HEAD addon/wlan/hostap | awk '{print $3}')
+          actual=$(git -C third_party/Circle/addon/wlan/hostap rev-parse HEAD)
+          echo "hostap gitlink     : $gitlink"
+          echo "hostap checked out : $actual"
+          test "$gitlink" = "$HOSTAP_COMMIT"
+          test "$actual"  = "$HOSTAP_COMMIT"
 
       - name: Install Arm GNU toolchain 15.2.Rel1 (aarch64-none-elf)
         run: |
@@ -71,9 +98,15 @@ jobs:
           cd third_party/Circle
           ./makeall -j"$(nproc)"
 
-      # The SSD1306 driver lives in addon/display, which is not part of makeall.
-      - name: Build Circle display add-on (SSD1306)
-        run: make -C third_party/Circle/addon/display -j"$(nproc)"
+      # The add-ons are not part of makeall.
+      - name: Build Circle add-ons (display, fatfs, SDCard, Properties, wlan)
+        run: |
+          set -eux
+          make -C third_party/Circle/addon/display    -j"$(nproc)"
+          make -C third_party/Circle/addon/fatfs      -j"$(nproc)"
+          make -C third_party/Circle/addon/SDCard     -j"$(nproc)"
+          make -C third_party/Circle/addon/Properties -j"$(nproc)"
+          (cd third_party/Circle/addon/wlan && ./makeall --nosample -j"$(nproc)")
 
       - name: Build Dexed816 kernel
         run: make -C src
@@ -81,10 +114,27 @@ jobs:
       - name: Download Raspberry Pi firmware (revision pinned in Circle's boot/Makefile)
         run: make -C third_party/Circle/boot firmware
 
+      # Only the WLAN firmware for CYW43455 (Raspberry Pi 3 A+/B+, 4) and the
+      # Raspberry Pi 5 variant is fetched, from the pinned firmware-nonfree commit.
+      - name: Download WLAN firmware (pinned, SHA256 checked)
+        run: |
+          set -eux
+          mkdir -p build/wlanfw
+          get() { curl -fsSL -o "build/wlanfw/$1" "$WLAN_FW_BASE/$2"; }
+          get brcmfmac43455-sdio.bin                   cypress/cyfmac43455-sdio-minimal.bin
+          get brcmfmac43455-sdio.txt                   brcm/brcmfmac43455-sdio.txt
+          get brcmfmac43455-sdio.clm_blob              cypress/cyfmac43455-sdio.clm_blob
+          cp build/wlanfw/brcmfmac43455-sdio.bin       "build/wlanfw/brcmfmac43455-sdio.raspberrypi,5-model-b.bin"
+          cp build/wlanfw/brcmfmac43455-sdio.txt       "build/wlanfw/brcmfmac43455-sdio.raspberrypi,5-model-b.txt"
+          cp build/wlanfw/brcmfmac43455-sdio.clm_blob  "build/wlanfw/brcmfmac43455-sdio.raspberrypi,5-model-b.clm_blob"
+          echo "$WLAN_FW_BIN_SHA256  build/wlanfw/brcmfmac43455-sdio.bin" | sha256sum -c -
+          echo "$WLAN_FW_TXT_SHA256  build/wlanfw/brcmfmac43455-sdio.txt" | sha256sum -c -
+          echo "$WLAN_FW_CLM_SHA256  build/wlanfw/brcmfmac43455-sdio.clm_blob" | sha256sum -c -
+
       - name: Assemble SD card files
         run: |
           set -eux
-          mkdir -p build/sdcard
+          mkdir -p build/sdcard/firmware
           cp src/kernel8.img                            build/sdcard/
           cp third_party/Circle/boot/bootcode.bin       build/sdcard/
           cp third_party/Circle/boot/start.elf          build/sdcard/
@@ -92,7 +142,10 @@ jobs:
           cp third_party/Circle/boot/LICENCE.broadcom   build/sdcard/
           cp third_party/Circle/boot/COPYING.linux      build/sdcard/
           cp third_party/Circle/boot/config64.txt       build/sdcard/config.txt
-          ls -l build/sdcard
+          cp build/wlanfw/*                             build/sdcard/firmware/
+          cp config/wpa_supplicant.conf.sample          build/sdcard/
+          cp config/minidexed.ini.sample                build/sdcard/
+          ls -lR build/sdcard
 
       - name: Upload SD card files
         uses: actions/upload-artifact@v4

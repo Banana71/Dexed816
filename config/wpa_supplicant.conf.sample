@@ -1,0 +1,22 @@
+#
+# wpa_supplicant.conf.sample - WLAN configuration example for Circle/Dexed816
+#
+# Copy this file to the root directory of the SD card and rename it to
+# "wpa_supplicant.conf". Fill in the SSID and the password of your own WLAN
+# and set the ISO country code.
+#
+# The file is read by Circle's WPA supplicant (addon/wlan/hostap) and must
+# stay in the root directory of the SD card. It is not downloadable via FTP.
+#
+# NEVER commit a real file with your credentials to a repository!
+#
+
+country=DE
+
+network={
+	ssid="my-ssid"
+	psk="my-password"
+	proto=WPA2
+	key_mgmt=WPA-PSK
+	#scan_ssid=1		# uncomment for a hidden SSID
+}

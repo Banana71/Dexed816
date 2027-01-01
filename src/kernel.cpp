@@ -61,7 +61,11 @@ CKernel::CKernel (void)
 	// every "\n" would scroll the first line away.
 	m_Terminal (&m_Display, 0, Font8x12),
 	m_pSound (0),
-	m_nToneFrame (0)
+	m_nToneFrame (0),
+	m_EMMC (CInterruptSystem::Get (), &m_Timer, &m_ActLED),
+	m_Status (&m_Terminal),
+	m_pNetConfig (0),
+	m_pNetTask (0)
 {
 	m_ActLED.Blink (5);		// show we are alive
 }
@@ -131,7 +135,24 @@ TShutdownMode CKernel::Run (void)
 	WriteStatus (DEXED816_FULL_NAME, "SSD1306 READY");
 	CTimer::SimpleMsDelay (700);
 
-	// --- Step 5: I2S sound device (PCM5102, master, output only) ---
+	// --- Step 5: SD card (mounted before the audio starts, because the
+	//     network settings are read from SD:/minidexed.ini) ---
+	if (m_EMMC.Initialize ())
+	{
+		if (f_mount (&m_FileSystem, "SD:", 1) == FR_OK)
+		{
+			m_pNetConfig = new CDexNetConfig (&m_FileSystem);
+			if (m_pNetConfig != 0)
+			{
+				if (!m_pNetConfig->Load ())
+				{
+					// no minidexed.ini: keep the defaults (network disabled)
+				}
+			}
+		}
+	}
+
+	// --- Step 6: I2S sound device (PCM5102, master, output only) ---
 	WriteStatus (DEXED816_FULL_NAME, "I2S START...");
 
 	// Circle's sysinit() has already created and initialised the interrupt
@@ -173,11 +194,23 @@ TShutdownMode CKernel::Run (void)
 	CTimer::SimpleMsDelay (500);
 	WriteStatus (DEXED816_FULL_NAME, "440Hz TEST");
 
+	// --- Step 7: network (WLAN, DHCP, FTP server) in a separate task ---
+	// The audio is running now. The network task loads the WLAN firmware (which
+	// blocks for a while), therefore the sound queue has been sized generously
+	// (see QUEUE_SIZE_MSECS in config.h).
+	if (   m_pNetConfig != 0
+	    && m_pNetConfig->IsNetworkEnabled ())
+	{
+		m_pNetTask = new CNetworkTask (m_pNetConfig, &m_Status);
+	}
+
 	// --- main loop: keep the sound queue filled, blink the Act LED ---
 	unsigned nTick = 0;
 	for (;;)
 	{
-		CTimer::SimpleMsDelay (QUEUE_SIZE_MSECS / 2);
+		// MsSleep() gives the CPU to the network and FTP tasks, while
+		// CTimer::SimpleMsDelay() would busy-wait and starve them.
+		CScheduler::Get ()->MsSleep (REFILL_MSECS);
 
 		if (!m_pSound->IsActive ())
 		{
@@ -205,11 +238,9 @@ TShutdownMode CKernel::Run (void)
 
 void CKernel::WriteStatus (const char *pLine1, const char *pLine2)
 {
-	m_Terminal.Write ("\x1B[H\x1B[J", 6);		// cursor home and clear screen
-
-	m_Terminal.Write (pLine1, strlen (pLine1));
-	m_Terminal.Write ("\n", 1);
-	m_Terminal.Write (pLine2, strlen (pLine2));
+	// the status display is protected by a mutex, because it is also used by
+	// the network task
+	m_Status.Show (pLine1, pLine2);
 }
 
 void CKernel::ErrorBlink (unsigned nCode)
