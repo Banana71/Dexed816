@@ -26,6 +26,7 @@
 #include "ftpserver.h"
 #include "ftpworker.h"
 
+#include <circle/net/in.h>
 #include <circle/net/ipaddress.h>
 #include <circle/net/netsubsystem.h>
 #include <circle/sched/scheduler.h>
