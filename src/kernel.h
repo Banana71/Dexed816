@@ -25,8 +25,12 @@
 #define _kernel_h
 
 #include <circle/actled.h>
-#include <circle/serial.h>
+#include <circle/devicenameservice.h>
+#include <circle/i2cmaster.h>
 #include <circle/logger.h>
+#include <circle/macros.h>
+#include <circle/terminal.h>
+#include <display/ssd1306display.h>
 #include <circle/types.h>
 
 enum TShutdownMode
@@ -47,10 +51,21 @@ public:
 	TShutdownMode Run (void);
 
 private:
+	/// \brief Clear the display and write the two status lines
+	void WriteStatus (const char *pLine1, const char *pLine2);
+
+	/// \brief Signal a failed initialisation step on the Act LED and halt forever<br>
+	/// \param nCode Number of the failed step (ERROR_* in kernel.cpp)
+	void ErrorBlink (unsigned nCode) NORETURN;
+
+private:
 	// do not change this order
 	CActLED			m_ActLED;
-	CSerialDevice		m_Serial;
-	CLogger			m_Logger;
+	CDeviceNameService	m_DeviceNameService;
+	CLogger			m_Logger;		// deliberately without output target
+	CI2CMaster		m_I2CMaster;
+	CSSD1306Display		m_Display;
+	CTerminalDevice		m_Terminal;
 };
 
 #endif

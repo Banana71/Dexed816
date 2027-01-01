@@ -67,6 +67,10 @@ jobs:
           cd third_party/Circle
           ./makeall -j"$(nproc)"
 
+      # The SSD1306 driver lives in addon/display, which is not part of makeall.
+      - name: Build Circle display add-on (SSD1306)
+        run: make -C third_party/Circle/addon/display -j"$(nproc)"
+
       - name: Build Dexed816 kernel
         run: make -C src
 
@@ -84,7 +88,6 @@ jobs:
           cp third_party/Circle/boot/LICENCE.broadcom   build/sdcard/
           cp third_party/Circle/boot/COPYING.linux      build/sdcard/
           cp third_party/Circle/boot/config64.txt       build/sdcard/config.txt
-          cp boot/cmdline.txt                           build/sdcard/
           ls -l build/sdcard
 
       - name: Upload SD card files
