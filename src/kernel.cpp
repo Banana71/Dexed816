@@ -323,38 +323,13 @@ void CKernel::LoadConfiguration (void)
 		{
 			CNetLog::Write ("CFG: corrected values: %s", pAdjustments);
 		}
-	}
 
-	// The on-board WLAN of the Raspberry Pi 3 uses SDIO on GPIO 22 ... 27.
-	// The HD44780 default pinout (and the DT-DX wiring) uses the same pins,
-	// so both can not be used at the same time.
-	if (   m_pHardwareConfig != 0
-	    && m_pHardwareConfig->IsLCDEnabled ()
-	    && m_pHardwareConfig->GetLCDI2CAddress () == 0
-	    && m_pHardwareConfig->IsNetworkEnabled ())
-	{
-		const unsigned Pins[] =
-		{
-			m_pHardwareConfig->GetLCDPinEnable (),
-			m_pHardwareConfig->GetLCDPinRegisterSelect (),
-			m_pHardwareConfig->GetLCDPinReadWrite (),
-			m_pHardwareConfig->GetLCDPinData4 (),
-			m_pHardwareConfig->GetLCDPinData5 (),
-			m_pHardwareConfig->GetLCDPinData6 (),
-			m_pHardwareConfig->GetLCDPinData7 ()
-		};
-
-		for (unsigned i = 0; i < sizeof Pins / sizeof Pins[0]; i++)
-		{
-			if (Pins[i] >= 22 && Pins[i] <= 27)
-			{
-				CNetLog::Write ("CFG: WARNING LCD pin GPIO%u collides with the"
-						" WLAN SDIO pins (GPIO22-27) - WLAN will not work",
-						Pins[i]);
-
-				break;
-			}
-		}
+		// Note: the HD44780 pins (GPIO 22 ... 25 in the default and DT-DX
+		// wiring) do NOT collide with the on-board WLAN. Circle's WLAN driver
+		// (addon/wlan/ether4330.c, sdioinit()) connects the WLAN to GPIO 34 ...
+		// 39 on the Raspberry Pi 3 and 4 and to GPIO 30 ... 35 on the Pi 5.
+		// The old CEMMCDevice(SDCardExternal) path (GPIO 22 ... 27) is not used
+		// by the WLAN driver any more.
 	}
 }
 

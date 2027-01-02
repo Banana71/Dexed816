@@ -5,7 +5,7 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-02** – v0.5.5: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+Stand: **2027-01-02** – v0.5.6: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
 I²C, 440-Hz-Testton über I²S/PCM5102, WLAN, FatFs-SD-Karte und FTP-Server sowie
 (ab v0.5.0) die anwendungsunabhängige Konfiguration (`hardware.ini`, `ftp.ini`),
 Displaygeometrie aus der Konfiguration und der KY-040-Drehgeber mit einer generischen
@@ -149,10 +149,10 @@ Ablauf der Initialisierung (jede Meldung erscheint erst nach dem erfolgreichen S
 ```
 DEXED816 BOOT   /  Circle OK        (Circle initialisiert, I²C + Display arbeiten)
 DEXED816 BOOT   /  I2C OK
-Dexed816 0.5.5  /  SSD1306 READY
-Dexed816 0.5.5  /  I2S START...
-Dexed816 0.5.5  /  I2S ACTIVE
-Dexed816 0.5.5  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
+Dexed816 0.5.6  /  SSD1306 READY
+Dexed816 0.5.6  /  I2S START...
+Dexed816 0.5.6  /  I2S ACTIVE
+Dexed816 0.5.6  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
 ```
 
 Zum Font: `CTerminalDevice` nutzt standardmäßig `Font8x16` – dessen Zeichenzelle ist
@@ -349,7 +349,7 @@ Eingabetest-Anzeige (siehe dort).
 **Diagnose (ab v0.4.1, Logdatei ab v0.5.0 `system.log`, erweitert in v0.5.1/0.5.2):**
 - `SD:/system.log` – wird bei jedem **Kaltstart gelöscht** (ab v0.5.2) und neu geschrieben,
   enthält also nur die aktuelle Sitzung:
-  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.5`, `BOOT: I2C master and SD card
+  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.6`, `BOOT: I2C master and SD card
     mounted (SD:/)`, `CFG: hardware.ini loaded` / `… missing, using the defaults`,
     `CFG: ftp.ini loaded` / `… missing, FTP disabled`, `BOOT: display 128x32 @ 0x3c rot 0,
     400000 Hz, terminal 16x2, text 16x2`,
@@ -360,8 +360,6 @@ Eingabetest-Anzeige (siehe dort).
     `BOOT: HD44780 16x2 parallel (EN=17 RS=27 RW=16 D4..D7=22,23,24,25)` oder
     `BOOT: HD44780 16x2 I2C address 0x27, 100000 Hz`; ohne Display:
     `CFG: no display configured (SSD1306 address 0)`.
-    Bei Pin-Kollision mit dem WLAN zusätzlich:
-    `CFG: WARNING LCD pin GPIO22 collides with the WLAN SDIO pins (GPIO22-27) - WLAN will not work`.
   - **Eingabe-Ereignisse** (ab v0.5.1): Gesten und Shortcuts sofort (`INPUT: CLICK`,
     `INPUT: DOUBLE`, `INPUT: LONG`, `INPUT: SHORT-L`, `INPUT: SHORT-R`, `INPUT: PRESS`,
     `INPUT: RELEASE`), Drehungen als Summenzeile pro Sekunde
@@ -519,20 +517,20 @@ LCDI2CAddress=0x00
 - Treiber: Circles `CHD44780Device` (`addon/display`), Display-Ausgabe über `CStatusDisplay`
   (dieselbe Schnittstelle wie beim SSD1306 – `CDevice`, nicht mehr `CTerminalDevice`).
 
-**Wichtig – GPIO-Konflikt mit dem WLAN:** Das WLAN des Raspberry Pi 3 hängt an SDIO und
-belegt **GPIO 22–27**. Die HD44780-Standardverdrahtung (und genau die des DTronics DT-DX)
-nutzt **GPIO 22–25** → WLAN und paralleles HD44780 gehen **nicht gleichzeitig**.
-Dexed816 schreibt in dem Fall beim Start eine Warnung ins Log:
+**Kein Konflikt mit dem WLAN:** Die HD44780-Pins (GPIO 22–25 in der Standard- und
+DT-DX-Verdrahtung) kollidieren **nicht** mit dem On-Board-WLAN. Circles WLAN-Treiber
+(`addon/wlan/ether4330.c`, `sdioinit()`) verbindet das WLAN auf dem Raspberry Pi 3/4 mit
+**GPIO 34–39** (ALT3) und auf dem Pi 5 mit GPIO 28 (Power) und 30–35. Display und
+WLAN/FTP laufen daher gleichzeitig – genau wie in DreamDexed (dort werden LCD und
+Netzwerk einfach nacheinander initialisiert, ohne Sonderbehandlung).
 
-```
-CFG: WARNING LCD pin GPIO22 collides with the WLAN SDIO pins (GPIO22-27) - WLAN will not work
-```
+> Korrektur gegenüber v0.5.5: Dort stand fälschlich, das WLAN belege GPIO 22–27. Das
+> stammt aus Circles *altem* `CEMMCDevice(SDCardExternal)`-Pfad („SDCardExternal // at
+> GPIO22..27"), den der WLAN-Treiber in Circle 51.1.1 nicht mehr benutzt.
 
-Wer beides braucht, muss das HD44780 auf freie GPIOs umverdrahten (z. B. 5, 6, 12, 13, 16, 19, 20, 26 –
-nicht 2/3 für I²C, nicht 9/10/11 wenn der Encoder dort sitzt, nicht 14/15 für MIDI) und die
-Pin-Schlüssel entsprechend setzen. Für den DT-DX liegt eine fertige Vorlage bei:
-**`config/hardware_DT-DX.ini.sample`** (HD44780 + Encoder GPIO 5/6 + Taste GPIO 26,
-`NetworkEnabled=0`, wie in DreamDexed).
+Für den DT-DX liegt eine fertige Vorlage bei: **`config/hardware_DT-DX.ini.sample`**
+(HD44780 an 17/27/16/22–25, Encoder GPIO 6/5, Taste 26, `DoubleClickTimeout=250`,
+`LongPressTimeout=280`, `NetworkEnabled=1`).
 
 ## GPIO-Belegung und KY-040 (ab v0.5.0)
 
@@ -544,13 +542,13 @@ Pin-Schlüssel entsprechend setzen. Für den DT-DX liegt eine fertige Vorlage be
 | KY-040 SW | 11 | neu, = `ButtonPinShortcut` |
 | MIDI UART | 14 / 15 | **reserviert**, nicht initialisiert, kein Debug |
 | I²S BCLK / LRCLK / DOUT | 18 / 19 / 21 | PCM5102 |
-| WLAN SDIO | 22–27 | Circle-intern (ALT3) |
+| WLAN SDIO | 34–39 | Circle `addon/wlan/ether4330.c` (ALT3), Pi 5: GPIO 28 + 30–35 |
 | SD-Karte (SDHOST) | 48–53 | Circle `CEMMCDevice` |
 
 **Konfliktprüfung:** GPIO 9/10/11 sind auf dem 40-Pin-Header `SPI0` (MISO/MOSI/SCLK) –
-im Projekt ist kein SPI-Gerät vorgesehen; SD-Karte (SDHOST 48–53), WLAN (SDIO 22–27),
-I²C (2/3), I²S (18–21) und MIDI (14/15) bleiben unberührt. Ein HD44780 an GPIO 22–27
-kollidiert dagegen mit dem WLAN (siehe „HD44780 (ab v0.5.5)").
+im Projekt ist kein SPI-Gerät vorgesehen; SD-Karte (SDHOST 48–53), WLAN (SDIO 34–39),
+I²C (2/3), I²S (18–21) und MIDI (14/15) bleiben unberührt. Ein HD44780 an GPIO 22–25
+(Standard-/DT-DX-Verdrahtung) kollidiert **nicht** mit dem WLAN (siehe „HD44780 (ab v0.5.5)").
 
 **Verdrahtung KY-040 (nur 3,3 V!):** VCC → Pin 1 (3,3 V), GND → Pin 6, CLK → GPIO10
 (Pin 19), DT → GPIO9 (Pin 21), SW → GPIO11 (Pin 23). Der Raspberry Pi ist **nicht**
@@ -697,12 +695,12 @@ sich von selbst auf (wie in Circles `CKY040` und in DreamDexed), und der Zählpu
     booten → das LCD zeigt die Bootmeldungen und danach die Eingabetest-Anzeige
     (16 × 2, zwei Zeilen, kein Scrollen). Log: `BOOT: HD44780 16x2 parallel (EN=17 …)`.
     Mit `LCDI2CAddress=0x27` und einem I²C-Backpack: `BOOT: HD44780 16x2 I2C address 0x27`.
-    `SD:/system.log` enthält dann die WLAN-Warnung (Pin 22 mit SDIO), und `NET:`-Zeilen
-    fehlen, weil `NetworkEnabled=0` ist.
+    WLAN/FTP läuft parallel weiter (`NET: … FTP READY` im Log) – die LCD-Pins 22–25
+    stören das WLAN nicht (WLAN = GPIO 34–39).
 
 ## Nächste Schritte (noch offen)
 
-- Image v0.5.5 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
+- Image v0.5.6 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
   Encoder-Test auf dem Pi 3 A+ durchführen (siehe „Eingabetest-Anzeige und Testanleitung")
 - Danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`) – die Anwendung darf dann
   die generischen `TInputEvent`-Ereignisse für ihre Menüs auswerten

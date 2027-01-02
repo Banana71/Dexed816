@@ -2,14 +2,14 @@
 # hardware_DT-DX.ini.sample - hardware configuration for the DTronics DT-DX
 #
 # Copy this file to the root directory of the SD card and rename it to
-# "hardware.ini". Values for display, encoder and buttons are taken from the
-# DreamDexed reference configuration (hwconfig/DT-DX.override, branch
-# LifeScreen); only the keys which Dexed816 knows are listed here.
+# "hardware.ini". Values for display, encoder, buttons and network are taken
+# from the DT-DX reference configuration (DreamDexed, branch LifeScreen:
+# hwconfig/DT-DX.override and the DT-DX minidexed.ini of 12/2026); only the
+# keys which Dexed816 knows are listed here.
 #
-# NOTE: the DT-DX wires the HD44780 to GPIO 22 ... 25 (default pinout). The
-# on-board WLAN of the Raspberry Pi 3 uses SDIO on exactly these pins, so
-# NetworkEnabled is 0 here. WLAN/FTP stays off in this configuration (a
-# warning is written to SD:/system.log at boot).
+# The HD44780 (GPIO 22 ... 25) and the on-board WLAN do not collide: Circle's
+# WLAN driver uses GPIO 34 ... 39 on the Raspberry Pi 3. WLAN and the display
+# work at the same time (FTP credentials: SD:/ftp.ini).
 #
 
 # --- HD44780 character LCD, parallel (16 x 2) ---
@@ -48,14 +48,15 @@ ButtonPinHome=26
 ButtonActionHome=doubleclick
 ButtonPinShortcut=26
 
-DoubleClickTimeout=400
-LongPressTimeout=400
+# DT-DX minidexed.ini (12/2026): 250 / 280 ms
+DoubleClickTimeout=250
+LongPressTimeout=280
 
-# --- network (off: see the note above about GPIO 22 ... 25) ---
-NetworkEnabled=0
+# --- network ---
+NetworkEnabled=1
 NetworkType=wlan
 NetworkDHCP=1
-NetworkHostname=dexed816
+NetworkHostname=DTDX199
 NetworkIPAddress=0
 NetworkSubnetMask=0
 NetworkDefaultGateway=0

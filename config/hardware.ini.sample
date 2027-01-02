@@ -23,9 +23,9 @@
 # another value (e.g. 0x27) selects an I2C backpack (PCF8574).
 # LCDPinReadWrite=0 means: the R/W pin is not connected (tied to GND).
 #
-# WARNING: the on-board WLAN of the Raspberry Pi 3 uses SDIO on GPIO 22 ... 27.
-# The HD44780 default pinout (and the DT-DX wiring) uses exactly these pins,
-# so WLAN and a parallel HD44780 can not be used at the same time.
+# The pins 22 ... 25 do not collide with the on-board WLAN: Circle's WLAN
+# driver uses GPIO 34 ... 39 (Raspberry Pi 3/4) resp. GPIO 30 ... 35 (Pi 5).
+# WLAN/FTP and a parallel HD44780 work at the same time (as in DreamDexed).
 # (See config/hardware_DT-DX.ini.sample for a ready made DT-DX configuration.)
 #
 # LCDEnabled=1
