@@ -5,7 +5,7 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-02** – v0.5.7: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+Stand: **2027-01-02** – v0.5.8: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
 I²C, 440-Hz-Testton über I²S/PCM5102, WLAN, FatFs-SD-Karte und FTP-Server sowie
 (ab v0.5.0) die anwendungsunabhängige Konfiguration (`hardware.ini`, `ftp.ini`),
 Displaygeometrie aus der Konfiguration und der KY-040-Drehgeber mit einer generischen
@@ -110,6 +110,7 @@ Referenz-Build ist der GitHub-Actions-Workflow `.github/workflows/build-pi3.yml`
 | `LICENCE.broadcom`, `COPYING.linux` | `third_party/Circle/boot/` (Lizenzen, mitkopieren) |
 | `config.txt` | Kopie von `third_party/Circle/boot/config64.txt` (setzt `arm_64bit=1`, `kernel=kernel8.img` für `[pi3]`/`[pi3+]`) |
 | `firmware/brcmfmac43455-sdio.bin`, `.txt`, `.clm_blob` | WLAN-Firmware CYW43455 (Pi 3 A+/B+, Pi 4), aus dem CI-Artefakt |
+| `firmware/brcmfmac43430-sdio.bin`, `.txt`, `.clm_blob` | WLAN-Firmware CYW43430 (Pi 3 B, Zero W), ab v0.5.8 im CI-Artefakt |
 | `firmware/brcmfmac43455-sdio.raspberrypi,5-model-b.*` | WLAN-Firmware Raspberry Pi 5 (gleicher Inhalt) |
 | `wpa_supplicant.conf` | **vom Anwender** aus `wpa_supplicant.conf.sample` erstellt (SSID/Passwort) |
 | `hardware.ini` | **vom Anwender** aus `hardware.ini.sample` erstellt (Display, Drehgeber, Taster, Netzwerk-Grundeinstellungen); für den DT-DX gibt es `hardware_DT-DX.ini.sample` |
@@ -149,10 +150,10 @@ Ablauf der Initialisierung (jede Meldung erscheint erst nach dem erfolgreichen S
 ```
 DEXED816 BOOT   /  Circle OK        (Circle initialisiert, I²C + Display arbeiten)
 DEXED816 BOOT   /  I2C OK
-Dexed816 0.5.7  /  SSD1306 READY
-Dexed816 0.5.7  /  I2S START...
-Dexed816 0.5.7  /  I2S ACTIVE
-Dexed816 0.5.7  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
+Dexed816 0.5.8  /  SSD1306 READY
+Dexed816 0.5.8  /  I2S START...
+Dexed816 0.5.8  /  I2S ACTIVE
+Dexed816 0.5.8  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
 ```
 
 Zum Font: `CTerminalDevice` nutzt standardmäßig `Font8x16` – dessen Zeichenzelle ist
@@ -263,7 +264,7 @@ Circle sysinit → I2C → SD-Karte (SDHOST) + hardware.ini/ftp.ini → SSD1306 
 
 | Komponente | Wert |
 |---|---|
-| WLAN-Gerät | `CBcm4343Device("SD:/firmware/")`, Firmware CYW43455 (Pi 3 A+/B+, Pi 4) + Pi-5-Variante |
+| WLAN-Gerät | `CBcm4343Device("SD:/firmware/")`; Firmware: CYW43455 (Pi 3 A+/B+, Pi 4) + Pi-5-Variante, ab v0.5.8 auch CYW43430 (Pi 3 B, Zero W) |
 | Netzwerk | `CNetSubSystem(…, NetDeviceTypeWLAN)`, DHCP (oder statisch), Hostname aus INI |
 | Authentifizierung | `CWPASupplicant("SD:/wpa_supplicant.conf")` (Circle-Format, Datei vom Anwender) |
 | SD-Karte | `CEMMCDevice` (auf Pi 3 standardmäßig **SDHOST**, EMMC bleibt für WLAN-SDIO) + `f_mount("SD:")` + FatFs (`FF_USE_LFN 3`, `FF_FS_REENTRANT 1`) |
@@ -340,7 +341,7 @@ Eingabetest-Anzeige (siehe dort).
 **Bekannte Einschränkungen:**
 - Nur **WLAN** ist implementiert; Ethernet (Pi 4/5 `CBcm54213Device`, USB-LAN78xx) ist in
   Circle vorhanden, aber hier nicht eingebunden und nicht getestet.
-- WLAN-Firmware für CYW43430 (Pi 3B/Zero W) ist **nicht** enthalten (kann analog ergänzt werden).
+- WLAN-Firmware für CYW43430 (Pi 3 B, Zero W) ist ab v0.5.8 enthalten; CYW43436 (Pi Zero 2 W) noch nicht.
 - Der erste WLAN-Init blockiert kurz (Firmware-Upload über SDIO); die 1000-ms-Audio-Queue
   überbrückt das. Ein einzelner Knackser beim allerersten Boot ist möglich.
 - FTP ist unverschlüsselt (siehe oben) und auf einen Client begrenzt.
@@ -349,7 +350,7 @@ Eingabetest-Anzeige (siehe dort).
 **Diagnose (ab v0.4.1, Logdatei ab v0.5.0 `system.log`, erweitert in v0.5.1/0.5.2):**
 - `SD:/system.log` – wird bei jedem **Kaltstart gelöscht** (ab v0.5.2) und neu geschrieben,
   enthält also nur die aktuelle Sitzung:
-  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.7`, `BOOT: I2C master and SD card
+  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.8`, `BOOT: I2C master and SD card
     mounted (SD:/)`, `CFG: hardware.ini loaded` / `… missing, using the defaults`,
     `CFG: ftp.ini loaded` / `… missing, FTP disabled`, `BOOT: display 128x32 @ 0x3c rot 0,
     400000 Hz, terminal 16x2, text 16x2`,
@@ -372,6 +373,12 @@ Eingabetest-Anzeige (siehe dort).
     `LOG: kernel: assertion failed: s->stackptr < ERROR_STACK_SIZE`. Dafür steht der
     Logger auf `LogDebug` (dadurch sind auch die Meldungen des WLAN-/Plan-9-Treibers
     sichtbar, die vorher nur auf `LogDebug` ausgegeben und verworfen wurden).
+  - **Fehlende/falsche WLAN-Firmware** sieht so aus (Beispiel CYW43430-Gerät):
+    `LOG: wlan: ether4330: chip 43430 rev 1 type 1` → `File: SD:/firmware/brcmfmac43430-sdio.bin`
+    → `File does not exist` → `can't find …` → SDIO-Timeouts (`I/O error`) → am Ende
+    `assertion failed: s->stackptr < ERROR_STACK_SIZE`. Die Assertion verdeckt nur den
+    ersten Fehler; die Chip-Angabe in der ersten Zeile sagt, welche Dateien gebraucht
+    werden (43430 = Pi 3 B / Zero W, 43455 = Pi 3 A+/B+ / Pi 4).
   - **Audio-Stall-Ereignisse** immer (`AUDIO STALL: <n> of 48000 frames in queue`).
   - Der komplette FTP-Dialog nur mit `NetworkDebug=1` (`<` = Kommando vom Client,
     `>` = Antwort; `PASS` wird maskiert).
@@ -705,7 +712,7 @@ sich von selbst auf (wie in Circles `CKY040` und in DreamDexed), und der Zählpu
 
 ## Nächste Schritte (noch offen)
 
-- Image v0.5.7 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
+- Image v0.5.8 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
   Encoder-Test auf dem Pi 3 A+ durchführen (siehe „Eingabetest-Anzeige und Testanleitung")
 - Danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`) – die Anwendung darf dann
   die generischen `TInputEvent`-Ereignisse für ihre Menüs auswerten
