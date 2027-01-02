@@ -5,7 +5,7 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-02** – v0.5.3: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+Stand: **2027-01-02** – v0.5.4: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
 I²C, 440-Hz-Testton über I²S/PCM5102, WLAN, FatFs-SD-Karte und FTP-Server sowie
 (ab v0.5.0) die anwendungsunabhängige Konfiguration (`hardware.ini`, `ftp.ini`),
 Displaygeometrie aus der Konfiguration und der KY-040-Drehgeber mit einer generischen
@@ -149,10 +149,10 @@ Ablauf der Initialisierung (jede Meldung erscheint erst nach dem erfolgreichen S
 ```
 DEXED816 BOOT   /  Circle OK        (Circle initialisiert, I²C + Display arbeiten)
 DEXED816 BOOT   /  I2C OK
-Dexed816 0.5.3  /  SSD1306 READY
-Dexed816 0.5.3  /  I2S START...
-Dexed816 0.5.3  /  I2S ACTIVE
-Dexed816 0.5.3  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
+Dexed816 0.5.4  /  SSD1306 READY
+Dexed816 0.5.4  /  I2S START...
+Dexed816 0.5.4  /  I2S ACTIVE
+Dexed816 0.5.4  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
 ```
 
 Zum Font: `CTerminalDevice` nutzt standardmäßig `Font8x16` – dessen Zeichenzelle ist
@@ -348,7 +348,7 @@ Eingabetest-Anzeige (siehe dort).
 **Diagnose (ab v0.4.1, Logdatei ab v0.5.0 `system.log`, erweitert in v0.5.1/0.5.2):**
 - `SD:/system.log` – wird bei jedem **Kaltstart gelöscht** (ab v0.5.2) und neu geschrieben,
   enthält also nur die aktuelle Sitzung:
-  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.3`, `BOOT: I2C master and SD card
+  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.4`, `BOOT: I2C master and SD card
     mounted (SD:/)`, `CFG: hardware.ini loaded` / `… missing, using the defaults`,
     `CFG: ftp.ini loaded` / `… missing, FTP disabled`, `BOOT: display 128x32 @ 0x3c rot 0,
     400000 Hz, terminal 16x2, text 16x2`,
@@ -586,10 +586,17 @@ Der komplette Frame geht in **einem** Terminal-`Write()` raus (Cursor Home, Zeil
 Ein `Clear` (wie bis v0.5.0) hätte ein schwarzes Zwischenbild erzeugt und sichtbar
 geflackert (ca. 6 Hz).
 
-**16 Zeichen pro Zeile (ab v0.5.3):** Nach dem Terminal-Init schaltet Dexed816 den
-**Auto-Page-Modus** ein (`ESC d +`). Damit springt der Cursor beim Umbruch an den oberen
-Rand, statt zu scrollen – die 16. Spalte jeder Zeile ist damit nutzbar (bis v0.5.2 blieb
-sie frei, weil ein Vollschreiben der Zeile die erste Zeile weggescrollt hätte).
+**16 Zeichen pro Zeile (ab v0.5.3, korrigiert in v0.5.4):** Nach dem Terminal-Init
+schaltet Dexed816 den **Auto-Page-Modus** ein (`ESC d +`). Damit springt der Cursor beim
+Umbruch an den oberen Rand, statt zu scrollen – die 16. Spalte jeder Zeile ist damit
+nutzbar (bis v0.5.2 blieb sie frei, weil ein Vollschreiben der Zeile die erste Zeile
+weggescrollt hätte).
+
+*Korrektur v0.5.4:* In v0.5.3 war die Escape-Sequenz als `"\x1Bd+"` geschrieben. Ein
+Hex-Escape frisst aber alle folgenden Hexziffern, und `d` ist eine Hexziffer – daraus
+wurde `0x1BD` (auf 0xBD abgeschnitten) plus `+`. Der Auto-Page-Befehl kam nie an, der
+Umbruch scrollte die erste Zeile weg (Symptom: nur die zweite Zeile war sichtbar).
+Jetzt korrekt als `"\x1B" "d+"` geschrieben.
 Mit `Font8x12` (Zeichenzelle 8 × 15 px) sind auf 128 × 32 genau **16 × 2** Zeichen
 möglich; das ist die kleinste gemeinsame Geometrie mit einem HD44780 (16 × 2).
 DreamDexed kommt mit einem schmaleren Font (6 px) auf 128 × 32 auf 20–21 Zeichen – ein
@@ -629,7 +636,7 @@ sich von selbst auf (wie in Circles `CKY040` und in DreamDexed), und der Zählpu
 
 ## Nächste Schritte (noch offen)
 
-- Image v0.5.3 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
+- Image v0.5.4 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
   Encoder-Test auf dem Pi 3 A+ durchführen (siehe „Eingabetest-Anzeige und Testanleitung")
 - Danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`) – die Anwendung darf dann
   die generischen `TInputEvent`-Ereignisse für ihre Menüs auswerten

@@ -400,7 +400,12 @@ void CKernel::InitDisplay (void)
 	// jumps to the top instead of scrolling. So the last column of every line
 	// can be written (the terminal wraps there), without scrolling the screen
 	// and moving the first line away.
-	m_pTerminal->Write ("\x1Bd+", 3);
+	//
+	// Note: the escape sequence must be written as "\x1B" "d+", because a hex
+	// escape consumes all following hex digits - "\x1Bd+" would become 0x1BD
+	// (truncated to 0xBD) followed by '+', and the terminal would never switch
+	// to auto page mode.
+	m_pTerminal->Write ("\x1B" "d+", 3);
 
 	// Make Circle panic/error messages (e.g. failed assertions) visible on the
 	// display instead of hanging silently. SetNewTarget() does not print the
