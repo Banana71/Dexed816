@@ -23,7 +23,7 @@
 #include <circle/timer.h>
 #include <stdarg.h>
 
-const char *const CNetLog::FileName = "SD:/dexed816.log";
+const char *const CNetLog::FileName = "SD:/system.log";
 
 FATFS	*CNetLog::s_pFileSystem = 0;
 boolean	 CNetLog::s_bVerbose = FALSE;

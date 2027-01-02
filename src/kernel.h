@@ -27,6 +27,7 @@
 #include <circle/actled.h>
 #include <circle/devicenameservice.h>
 #include <circle/font.h>
+#include <circle/gpiomanager.h>
 #include <circle/i2cmaster.h>
 #include <circle/logger.h>
 #include <circle/macros.h>
@@ -42,7 +43,11 @@
 #include "config.h"
 #include "oscillator.h"
 #include "statusdisplay.h"
-#include "net/dexnetconfig.h"
+#include "config/hardwareconfig.h"
+#include "config/ftpconfig.h"
+#include "input/ky040input.h"
+#include "input/inputtask.h"
+#include "inputtest.h"
 #include "net/nettask.h"
 
 enum TShutdownMode
@@ -63,6 +68,17 @@ public:
 	TShutdownMode Run (void);
 
 private:
+	/// \brief Mount the SD card and read hardware.ini and ftp.ini
+	/// \note If the SD card or the files are missing, the defaults are used.
+	void LoadConfiguration (void);
+
+	/// \brief Probe and initialise the SSD1306 display and the text terminal
+	/// \note Geometry, I2C address and rotation come from hardware.ini.
+	void InitDisplay (void);
+
+	/// \brief Create the rotary encoder input and the input task
+	void StartInput (void);
+
 	/// \brief Clear the display and write the two status lines
 	void WriteStatus (const char *pLine1, const char *pLine2);
 
@@ -88,17 +104,22 @@ private:
 	CLogger			m_Logger;		// no target until the display is up
 	CTimer			m_Timer;		// required by CI2SSoundBaseDevice (CTimer::Get())
 	CI2CMaster		m_I2CMaster;
-	CSSD1306Display		m_Display;
-	CTerminalDevice		m_Terminal;
-	CSoundBaseDevice	*m_pSound;		// created with new in Run()
+	CGPIOManager		m_GPIOManager;		// for the encoder interrupts
+	CSSD1306Display	       *m_pDisplay;		// created in InitDisplay()
+	CTerminalDevice	       *m_pTerminal;		// created in InitDisplay()
+	CStatusDisplay	       *m_pStatus;		// created in InitDisplay()
+	CSoundBaseDevice       *m_pSound;		// created with new in Run()
 	COscillator		m_Tone;			// 440 Hz sine (from Circle sample 34-sounddevices)
 	unsigned		m_nToneFrame;		// frame position in the tone/pause cycle
 	CEMMCDevice		m_EMMC;			// SD card (SDHOST on Raspberry Pi 3)
 	FATFS			m_FileSystem;
-	CScheduler		m_Scheduler;		// required for the network tasks
-	CStatusDisplay		m_Status;		// status output on the SSD1306
-	CDexNetConfig		*m_pNetConfig;		// network settings from minidexed.ini
-	CNetworkTask		*m_pNetTask;		// brings up WLAN/DHCP/FTP after the audio start
+	CScheduler		m_Scheduler;		// required for the network and input tasks
+	CHardwareConfig	       *m_pHardwareConfig;	// hardware.ini (display, encoder, network basics)
+	CFtpConfig	       *m_pFTPConfig;		// ftp.ini (FTP server and credentials)
+	CNetworkTask	       *m_pNetTask;		// brings up WLAN/DHCP/FTP after the audio start
+	CKY040Input	       *m_pEncoder;		// generic rotary encoder input
+	CInputTestDisplay      *m_pInputTest;		// input test screen (this phase)
+	CInputTask	       *m_pInputTask;		// samples the input every 5 ms
 };
 
 #endif

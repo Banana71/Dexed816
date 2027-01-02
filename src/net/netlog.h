@@ -24,11 +24,11 @@
 #include <fatfs/ff.h>
 
 /// \class CNetLog
-/// \brief Appends short diagnostic lines to SD:/dexed816.log
+/// \brief Appends short diagnostic lines to SD:/system.log
 class CNetLog
 {
 public:
-	static const char *const FileName;	///< "SD:/dexed816.log"
+	static const char *const FileName;	///< "SD:/system.log"
 
 public:
 	/// \param pFileSystem Mounted FatFs file system (volume "SD")

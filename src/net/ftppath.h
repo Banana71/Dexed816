@@ -33,10 +33,10 @@ public:
 	static const unsigned MaxNameLength = 255;	///< maximum length of a name (FF_MAX_LFN)
 
 public:
-	/// \brief Protection of minidexed.ini (enabled by default)
-	/// \param bProtected FALSE, if the credentials are stored in the separate
-	///	  file dexed816.ini, so minidexed.ini contains no secrets
-	static void SetMiniDexedProtected (boolean bProtected);
+	/// \brief Protection of hardware.ini (enabled by default)
+	/// \param bProtected FALSE, if the FTP credentials are stored in the
+	///	  separate file ftp.ini, so hardware.ini contains no secrets
+	static void SetHardwareProtected (boolean bProtected);
 	/// \brief Normalise a path from a FTP command
 	/// \param rCurrent Current FTP directory (must be normalised, e.g. "/" or "/dir")
 	/// \param pInput Path from the FTP command (absolute or relative to rCurrent)
@@ -56,8 +56,10 @@ public:
 	static boolean ToFatFs (const char *pFTPPath, char *pOut, size_t nOutSize);
 
 	/// \brief Is this file protected against download?
-	/// \note wpa_supplicant.conf and minidexed.ini contain credentials and
-	///	   must not be readable via FTP (in any directory).
+	/// \note wpa_supplicant.conf, ftp.ini and the legacy secret file names
+	///	   may contain credentials and must not be readable via FTP (in any
+	///	   directory). hardware.ini is protected, if it carries the FTP
+	///	   credentials itself (see SetHardwareProtected()).
 	static boolean IsProtected (const char *pFTPPath);
 
 	/// \brief Is this the name of a temporary upload file?

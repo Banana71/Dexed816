@@ -6,6 +6,9 @@ name: build-pi3
 # v0.3.0: boot test + SSD1306 status display (I2C) + 440 Hz I2S test tone (PCM5102).
 # v0.4.0: WLAN (Circle addon/wlan + hostap WPA supplicant), FatFs SD card and
 #         FTP server (port 21, passive 9000); audio keeps running.
+# v0.5.0: hardware.ini / ftp.ini (application independent configuration),
+#         display geometry from the configuration, KY-040 rotary encoder with
+#         the generic input layer and an input test screen.
 #
 # All inputs are pinned:
 #   Circle      master = 20bc3101116de089a9a6deb6d5d909725cbf26be  (Release 51.1.1)
@@ -111,6 +114,24 @@ jobs:
       - name: Build Dexed816 kernel
         run: make -C src
 
+      # v0.5.0: every configuration key, which is read in src/config/*.cpp, has
+      # to be documented in one of the sample files.
+      - name: Check configuration keys against the sample files
+        run: |
+          set -eu
+          keys=$(grep -hoE '(GetNumber|GetSignedNumber|GetString|GetIPAddress|ReadIPAddress) ?\("[A-Za-z0-9]+"' src/config/*.cpp \
+                 | sed -E 's/^[^"]*"//; s/"$//' | sort -u)
+          echo "Configuration keys read by the application:"
+          echo "$keys"
+          missing=0
+          for key in $keys; do
+            if ! grep -qE "^#? *${key}=" config/hardware.ini.sample config/ftp.ini.sample; then
+              echo "::error::configuration key $key is not documented in config/*.ini.sample"
+              missing=1
+            fi
+          done
+          test "$missing" = "0"
+
       - name: Download Raspberry Pi firmware (revision pinned in Circle's boot/Makefile)
         run: make -C third_party/Circle/boot firmware
 
@@ -144,9 +165,25 @@ jobs:
           cp third_party/Circle/boot/config64.txt       build/sdcard/config.txt
           cp build/wlanfw/*                             build/sdcard/firmware/
           cp config/wpa_supplicant.conf.sample          build/sdcard/
-          cp config/minidexed.ini.sample                build/sdcard/
-          cp config/dexed816.ini.sample                 build/sdcard/
+          cp config/hardware.ini.sample                 build/sdcard/
+          cp config/ftp.ini.sample                      build/sdcard/
           ls -lR build/sdcard
+
+      # The artifact must only contain the sample files, never real
+      # configuration files with credentials.
+      - name: Check that no real configuration files are in the artifact
+        run: |
+          set -eu
+          if grep -rnE '^(FTPUsername|FTPPassword)=.+' config/*.sample | grep -vE '=(admin|change-me)$'; then
+            echo "::error::real credentials in config/*.sample"
+            exit 1
+          fi
+          for f in hardware.ini ftp.ini wpa_supplicant.conf; do
+            if test -e "build/sdcard/$f"; then
+              echo "::error::build/sdcard/$f must not be part of the artifact"
+              exit 1
+            fi
+          done
 
       - name: Upload SD card files
         uses: actions/upload-artifact@v4

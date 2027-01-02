@@ -30,9 +30,10 @@
 #include "version.h"
 
 //
-// Fixed hardware configuration of the Dexed816 diagnostic display:
+// Default hardware configuration of the diagnostic display, used if
+// SD:/hardware.ini is missing or contains invalid values:
 // SSD1306, 128x32 pixels, I2C address 0x3C, SDA = GPIO2 (pin 3),
-// SCL = GPIO3 (pin 5), rotation 0, not mirrored.
+// SCL = GPIO3 (pin 5), rotation 0.
 //
 // Circle I2C device 1 with configuration 0 is SDA GPIO2 / SCL GPIO3
 // on Raspberry Pi 2, 3 and 4 (see include/circle/i2cmaster.h).
@@ -45,29 +46,32 @@
 
 // Error codes, signalled by the number of Act LED blinks (see ErrorBlink())
 #define ERROR_I2C_INIT		1	// CI2CMaster::Initialize() failed
-#define ERROR_I2C_PROBE		2	// no acknowledge from the display at 0x3C
+#define ERROR_I2C_PROBE		2	// no acknowledge from the display
 #define ERROR_DISPLAY_INIT	3	// CSSD1306Display::Initialize() failed
 #define ERROR_TERMINAL_INIT	4	// CTerminalDevice::Initialize() failed
 #define ERROR_SOUND_ALLOC	5	// I2S sound device or queue allocation failed
 #define ERROR_SOUND_START	6	// CI2SSoundBaseDevice::Start() failed
 #define ERROR_SOUND_STOPPED	7	// I2S/DMA stopped unexpectedly
+#define ERROR_GPIO_INIT		8	// CGPIOManager::Initialize() failed
+#define ERROR_ENCODER_INIT	9	// rotary encoder could not be initialised
 
 CKernel::CKernel (void)
 :	m_Logger (LogWarning),
 	m_Timer (CInterruptSystem::Get ()),
 	m_I2CMaster (I2C_MASTER_DEVICE, FALSE, I2C_MASTER_CONFIG),
-	m_Display (&m_I2CMaster, SSD1306_WIDTH, SSD1306_HEIGHT, SSD1306_I2C_ADDRESS),
-	// Font8x12 has a character cell of 8x15 pixels (height 12 + extra_height 3),
-	// so two text rows (30 of 32 pixels) and 16 columns fit on the display.
-	// The default Font8x16 would be 19 pixels high -> only ONE text row, and
-	// every "\n" would scroll the first line away.
-	m_Terminal (&m_Display, 0, Font8x12),
+	m_GPIOManager (CInterruptSystem::Get ()),
+	m_pDisplay (0),
+	m_pTerminal (0),
+	m_pStatus (0),
 	m_pSound (0),
 	m_nToneFrame (0),
 	m_EMMC (CInterruptSystem::Get (), &m_Timer, &m_ActLED),
-	m_Status (&m_Terminal),
-	m_pNetConfig (0),
-	m_pNetTask (0)
+	m_pHardwareConfig (0),
+	m_pFTPConfig (0),
+	m_pNetTask (0),
+	m_pEncoder (0),
+	m_pInputTest (0),
+	m_pInputTask (0)
 {
 	m_ActLED.Blink (5);		// show we are alive
 }
@@ -98,31 +102,14 @@ TShutdownMode CKernel::Run (void)
 		ErrorBlink (ERROR_I2C_INIT);
 	}
 
-	// Step 2: is the display really answering on the bus?
-	u8 uchProbe;
-	if (m_I2CMaster.Read (SSD1306_I2C_ADDRESS, &uchProbe, 1) != 1)
-	{
-		ErrorBlink (ERROR_I2C_PROBE);
-	}
+	// Step 2: SD card, hardware.ini and ftp.ini. The configuration is read
+	// before the display is created, because the display geometry, the I2C
+	// address and the rotation come from hardware.ini.
+	// If the SD card or the files are missing, the defaults are used.
+	LoadConfiguration ();
 
-	// Step 3: initialise the SSD1306 controller
-	if (!m_Display.Initialize ())
-	{
-		ErrorBlink (ERROR_DISPLAY_INIT);
-	}
-
-	// Step 4: text terminal on the display (Font8x12 -> 16 columns, 2 rows)
-	if (!m_Terminal.Initialize ())
-	{
-		ErrorBlink (ERROR_TERMINAL_INIT);
-	}
-
-	m_Terminal.Write ("\x1B[?25l", 6);		// cursor off
-
-	// Make Circle panic/error messages (e.g. failed assertions) visible on the
-	// display instead of hanging silently. SetNewTarget() does not print the
-	// logger banner; the log level is LogWarning (see constructor).
-	m_Logger.SetNewTarget (&m_Terminal);
+	// Step 3: display (SSD1306) and text terminal
+	InitDisplay ();
 
 	// All steps above have succeeded - only now their results are shown.
 	// Note: "Circle init..." cannot be displayed, because there is no output
@@ -137,30 +124,7 @@ TShutdownMode CKernel::Run (void)
 	WriteStatus (DEXED816_FULL_NAME, "SSD1306 READY");
 	CTimer::SimpleMsDelay (700);
 
-	// --- Step 5: SD card (mounted before the audio starts, because the
-	//     network settings are read from SD:/minidexed.ini) ---
-	if (m_EMMC.Initialize ())
-	{
-		if (f_mount (&m_FileSystem, "SD:", 1) == FR_OK)
-		{
-			m_pNetConfig = new CDexNetConfig (&m_FileSystem);
-			if (m_pNetConfig != 0)
-			{
-				if (!m_pNetConfig->Load ())
-				{
-					// no minidexed.ini: keep the defaults (network disabled)
-				}
-
-				CNetLog::Initialize (&m_FileSystem, m_pNetConfig->IsDebugEnabled ());
-
-				// minidexed.ini only has to be protected, if it contains the
-				// FTP credentials (no separate SD:/dexed816.ini)
-				CFTPPath::SetMiniDexedProtected (!m_pNetConfig->IsFTPSecretExternal ());
-			}
-		}
-	}
-
-	// --- Step 6: I2S sound device (PCM5102, master, output only) ---
+	// --- Step 4: I2S sound device (PCM5102, master, output only) ---
 	WriteStatus (DEXED816_FULL_NAME, "I2S START...");
 
 	// Circle's sysinit() has already created and initialised the interrupt
@@ -202,21 +166,42 @@ TShutdownMode CKernel::Run (void)
 	CTimer::SimpleMsDelay (500);
 	WriteStatus (DEXED816_FULL_NAME, "440Hz TEST");
 
-	// --- Step 7: network (WLAN, DHCP, FTP server) in a separate task ---
+	// --- Step 5: rotary encoder and generic input layer (if configured) ---
+	// The audio is running already. The input task only samples the GPIO
+	// pins and never blocks the audio path.
+	boolean bInputTest = FALSE;
+	if (   m_pHardwareConfig != 0
+	    && m_pHardwareConfig->IsEncoderEnabled ())
+	{
+		StartInput ();
+
+		bInputTest = TRUE;
+	}
+
+	// --- Step 6: network (WLAN, DHCP, FTP server) in a separate task ---
 	// The audio is running now. The network task loads the WLAN firmware (which
 	// blocks for a while), therefore the sound queue has been sized generously
 	// (see QUEUE_SIZE_MSECS in config.h).
-	if (   m_pNetConfig != 0
-	    && m_pNetConfig->IsNetworkEnabled ())
+	// If the input test screen uses the display, the network state is only
+	// written to SD:/system.log (see CNetworkTask).
+	if (   m_pHardwareConfig != 0
+	    && m_pHardwareConfig->IsNetworkEnabled ())
 	{
-		m_pNetTask = new CNetworkTask (m_pNetConfig, &m_Status);
+		CStatusDisplay *pStatusDisplay = m_pStatus;
+		if (bInputTest)
+		{
+			pStatusDisplay = 0;	// the input test screen uses the display
+		}
+
+		m_pNetTask = new CNetworkTask (m_pHardwareConfig, m_pFTPConfig,
+					       pStatusDisplay);
 	}
 
 	// --- main loop: keep the sound queue filled, blink the Act LED ---
 	unsigned nTick = 0;
 	for (;;)
 	{
-		// MsSleep() gives the CPU to the network and FTP tasks, while
+		// MsSleep() gives the CPU to the network, FTP and input tasks, while
 		// CTimer::SimpleMsDelay() would busy-wait and starve them.
 		CScheduler::Get ()->MsSleep (REFILL_MSECS);
 
@@ -262,11 +247,179 @@ TShutdownMode CKernel::Run (void)
 	return ShutdownNone;
 }
 
+void CKernel::LoadConfiguration (void)
+{
+	// --- SD card (SDHOST on Raspberry Pi 3) ---
+	if (!m_EMMC.Initialize ())
+	{
+		return;			// no SD card: the defaults are used
+	}
+
+	if (f_mount (&m_FileSystem, "SD:", 1) != FR_OK)
+	{
+		return;
+	}
+
+	// --- SD:/hardware.ini (display, encoder, buttons, network basics) ---
+	m_pHardwareConfig = new CHardwareConfig (&m_FileSystem);
+	if (m_pHardwareConfig != 0)
+	{
+		if (!m_pHardwareConfig->Load ())
+		{
+			// no hardware.ini: keep the defaults (network and encoder off)
+		}
+	}
+
+	// --- SD:/ftp.ini (FTP server, credentials) ---
+	m_pFTPConfig = new CFtpConfig (&m_FileSystem);
+	if (m_pFTPConfig != 0)
+	{
+		if (!m_pFTPConfig->Load ())
+		{
+			// no ftp.ini: FTP stays disabled
+		}
+	}
+
+	// --- diagnostic log (SD:/system.log) ---
+	CNetLog::Initialize (&m_FileSystem,
+			     m_pHardwareConfig != 0
+			     && m_pHardwareConfig->IsDebugEnabled ());
+
+	if (m_pHardwareConfig != 0)
+	{
+		const char *pAdjustments = m_pHardwareConfig->GetAdjustments ();
+		if (pAdjustments != 0 && pAdjustments[0] != '\0')
+		{
+			CNetLog::Write ("CFG: corrected values: %s", pAdjustments);
+		}
+	}
+
+	// hardware.ini only has to be protected against FTP downloads, if it
+	// carries the FTP credentials itself (no separate ftp.ini with credentials)
+	boolean bCredentialsFromFTP =
+		   m_pFTPConfig != 0
+		&& m_pFTPConfig->HasCredentials ()
+		&& !m_pFTPConfig->IsCredentialsFromHardware ();
+
+	CFTPPath::SetHardwareProtected (!bCredentialsFromFTP);
+}
+
+void CKernel::InitDisplay (void)
+{
+	u8 uchAddress = SSD1306_I2C_ADDRESS;
+	unsigned nWidth = SSD1306_WIDTH;
+	unsigned nHeight = SSD1306_HEIGHT;
+	unsigned nRotation = 0;
+
+	if (m_pHardwareConfig != 0)
+	{
+		uchAddress = m_pHardwareConfig->GetDisplayI2CAddress ();
+		nWidth = m_pHardwareConfig->GetDisplayWidth ();
+		nHeight = m_pHardwareConfig->GetDisplayHeight ();
+		nRotation = m_pHardwareConfig->GetDisplayRotation ();
+	}
+
+	// is the display really answering on the bus?
+	u8 uchProbe;
+	if (m_I2CMaster.Read (uchAddress, &uchProbe, 1) != 1)
+	{
+		ErrorBlink (ERROR_I2C_PROBE);
+	}
+
+	m_pDisplay = new CSSD1306Display (&m_I2CMaster, nWidth, nHeight, uchAddress);
+	if (m_pDisplay == 0)
+	{
+		ErrorBlink (ERROR_DISPLAY_INIT);
+	}
+
+	// the rotation has to be set before Initialize()
+	m_pDisplay->SetRotation (nRotation);
+
+	if (!m_pDisplay->Initialize ())
+	{
+		ErrorBlink (ERROR_DISPLAY_INIT);
+	}
+
+	// Font8x12 has a character cell of 8x15 pixels (height 12 + extra_height 3),
+	// so two text rows (30 of 32 pixels) and 16 columns fit on a 128x32 display.
+	// The default Font8x16 would be 19 pixels high -> only ONE text row, and
+	// every "\n" would scroll the first line away.
+	m_pTerminal = new CTerminalDevice (m_pDisplay, 0, Font8x12);
+	if (m_pTerminal == 0 || !m_pTerminal->Initialize ())
+	{
+		ErrorBlink (ERROR_TERMINAL_INIT);
+	}
+
+	m_pTerminal->Write ("\x1B[?25l", 6);		// cursor off
+
+	// Make Circle panic/error messages (e.g. failed assertions) visible on the
+	// display instead of hanging silently. SetNewTarget() does not print the
+	// logger banner; the log level is LogWarning (see constructor).
+	m_Logger.SetNewTarget (m_pTerminal);
+
+	// status display: the logical geometry comes from hardware.ini and is
+	// clamped to the size of the real display terminal
+	unsigned nColumns = m_pTerminal->GetColumns ();
+	unsigned nRows = m_pTerminal->GetRows ();
+
+	if (m_pHardwareConfig != 0)
+	{
+		if (m_pHardwareConfig->GetLCDColumns () < nColumns)
+		{
+			nColumns = m_pHardwareConfig->GetLCDColumns ();
+		}
+
+		if (m_pHardwareConfig->GetLCDRows () < nRows)
+		{
+			nRows = m_pHardwareConfig->GetLCDRows ();
+		}
+	}
+
+	m_pStatus = new CStatusDisplay (m_pTerminal, nColumns, nRows);
+	if (m_pStatus == 0)
+	{
+		ErrorBlink (ERROR_TERMINAL_INIT);
+	}
+}
+
+void CKernel::StartInput (void)
+{
+	if (!m_GPIOManager.Initialize ())
+	{
+		FatalError ("GPIO INIT FAIL", ERROR_GPIO_INIT);
+	}
+
+	m_pEncoder = new CKY040Input (m_pHardwareConfig->GetEncoderPinClock (),
+				      m_pHardwareConfig->GetEncoderPinData (),
+				      m_pHardwareConfig->GetButtonPinShortcut (),
+				      &m_GPIOManager,
+				      m_pHardwareConfig->GetEncoderDetents (),
+				      m_pHardwareConfig->GetDoubleClickTimeout (),
+				      m_pHardwareConfig->GetLongPressTimeout ());
+	if (m_pEncoder == 0 || !m_pEncoder->Initialize ())
+	{
+		FatalError ("ENCODER FAIL", ERROR_ENCODER_INIT);
+	}
+
+	// The input test screen takes over the display in this phase. It is only
+	// one receiver of the generic input events.
+	m_pInputTest = new CInputTestDisplay (m_pStatus);
+	if (m_pInputTest == 0)
+	{
+		FatalError ("INPUT TEST FAIL", ERROR_ENCODER_INIT);
+	}
+
+	m_pInputTask = new CInputTask (m_pEncoder, m_pInputTest);
+}
+
 void CKernel::WriteStatus (const char *pLine1, const char *pLine2)
 {
 	// the status display is protected by a mutex, because it is also used by
 	// the network task
-	m_Status.Show (pLine1, pLine2);
+	if (m_pStatus != 0)
+	{
+		m_pStatus->Show (pLine1, pLine2);
+	}
 }
 
 void CKernel::ErrorBlink (unsigned nCode)

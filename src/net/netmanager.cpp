@@ -21,14 +21,14 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "netmanager.h"
-#include "dexnetconfig.h"
+#include "../config/hardwareconfig.h"
 
 #include <circle/util.h>
 
 const char *const CNetManager::FirmwarePath   = "SD:/firmware/";
 const char *const CNetManager::SupplicantFile = "SD:/wpa_supplicant.conf";
 
-CNetManager::CNetManager (CDexNetConfig *pConfig)
+CNetManager::CNetManager (CHardwareConfig *pConfig)
 :	m_pConfig (pConfig),
 	m_pWLAN (0),
 	m_pNet (0),

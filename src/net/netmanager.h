@@ -29,7 +29,7 @@
 #include <wlan/bcm4343.h>
 #include <wlan/hostap/wpa_supplicant/wpasupplicant.h>
 
-class CDexNetConfig;
+class CHardwareConfig;
 
 /// \class CNetManager
 /// \brief Sets up the network device (WLAN), the network subsystem and the supplicant
@@ -40,7 +40,7 @@ public:
 	static const char *const SupplicantFile;	///< "SD:/wpa_supplicant.conf"
 
 public:
-	CNetManager (CDexNetConfig *pConfig);
+	explicit CNetManager (CHardwareConfig *pConfig);
 	~CNetManager (void);
 
 	/// \brief Initialise the network device and the network subsystem
@@ -64,7 +64,7 @@ public:
 	const char *GetNetworkType (void) const;
 
 private:
-	CDexNetConfig	*m_pConfig;
+	CHardwareConfig	*m_pConfig;
 	CBcm4343Device	*m_pWLAN;
 	CNetSubSystem	*m_pNet;
 	CWPASupplicant	*m_pSupplicant;

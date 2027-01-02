@@ -1,0 +1,119 @@
+#
+# hardware.ini.sample - hardware configuration (application independent)
+#
+# Copy this file to the root directory of the SD card and rename it to
+# "hardware.ini". Dexed816 only READS this file, it never writes it back and
+# never renames or creates it.
+#
+# The file describes the physical device: display, rotary encoder, buttons
+# and the basic network settings. It contains no FTP credentials - those belong
+# into "ftp.ini" (see ftp.ini.sample).
+#
+# Invalid values are replaced by the documented default value and reported in
+# the system log (SD:/system.log).
+#
+
+# ---------------------------------------------------------------------------
+# SSD1306 display (I2C, SDA = GPIO2, SCL = GPIO3)
+# ---------------------------------------------------------------------------
+
+# I2C address of the display controller: 0x3c or 0x3d (any other value -> 0x3c)
+SSD1306LCDI2CAddress=0x3c
+
+# Display size in pixels. The Circle driver supports 128x32 and 128x64 only
+# (any other value -> 128x32)
+SSD1306LCDWidth=128
+SSD1306LCDHeight=32
+
+# Rotation in degrees: 0 or 180 (any other value -> 0)
+SSD1306LCDRotate=0
+
+# Mirroring is NOT supported by the display driver of this version.
+# 0 = off (a value of 1 is ignored and reported in the system log)
+SSD1306LCDMirror=0
+
+# Logical display geometry in characters. The font is Font8x12 with a
+# character cell of 8x15 pixels:
+#   128x32 pixels -> 16 columns, 2 rows (values larger than the display
+#                    allows are clamped to the real display size)
+LCDColumns=16
+LCDRows=2
+
+# ---------------------------------------------------------------------------
+# KY-040 rotary encoder and push button
+# ---------------------------------------------------------------------------
+
+# 1 = use the rotary encoder (the input test screen is shown on the display)
+EncoderEnabled=1
+
+# GPIO numbers (BCM, not header positions): CLK = channel A, DT = channel B
+EncoderPinClock=10
+EncoderPinData=9
+
+# Encoder resolution: full, half, or quarter (default: full)
+#   full    = 4 quadrature transitions per event (1 event per detent)
+#   half    = 2 quadrature transitions per event (2 events per detent)
+#   quarter = 1 quadrature transition  per event (4 events per detent)
+EncoderResolution=full
+
+# GPIO Button Navigation
+# Any buttons set to 0 will be ignored
+# With the KY-040 the button of the encoder is GPIO11 and is used for all
+# navigation functions (click, long press, double click and the shortcut)
+ButtonPinPrev=0
+ButtonActionPrev=
+ButtonPinNext=0
+ButtonActionNext=
+ButtonPinBack=11
+ButtonActionBack=longpress
+ButtonPinSelect=11
+ButtonActionSelect=click
+ButtonPinHome=11
+ButtonActionHome=doubleclick
+# Shortcut: hold the encoder button and turn the encoder
+# (ButtonPinShortcut has no action, it modifies a rotation)
+ButtonPinShortcut=11
+
+# Timeouts in milliseconds for double click and long press
+# LongPressTimeout must not be smaller than DoubleClickTimeout
+DoubleClickTimeout=220
+LongPressTimeout=280
+
+# ---------------------------------------------------------------------------
+# Network basics
+# ---------------------------------------------------------------------------
+
+# 1 = bring up the network (WLAN) after the audio has been started
+NetworkEnabled=1
+
+# "wlan" (on-board WLAN of the Raspberry Pi 3, 4, 5)
+# "ethernet" is prepared, but not implemented in this version
+NetworkType=wlan
+
+# 1 = get the IPv4 address via DHCP, 0 = use the static address below
+NetworkDHCP=1
+
+# Host name, which is sent with the DHCP request
+NetworkHostname=dexed816
+
+# Static IPv4 configuration (only used with NetworkDHCP=0)
+NetworkIPAddress=0
+NetworkSubnetMask=0
+NetworkDefaultGateway=0
+NetworkDNSServer=0
+
+# 1 = write the verbose diagnostic log to SD:/system.log
+#     (FTP dialogue with masked password and the network state)
+#     Audio stall events and corrected configuration values are always logged.
+NetworkDebug=0
+
+# ---------------------------------------------------------------------------
+# Deprecated: FTP credentials
+# ---------------------------------------------------------------------------
+#
+# Put FTPUsername and FTPPassword into "ftp.ini" (see ftp.ini.sample).
+# Only if ftp.ini does not provide both values, the credentials in this file
+# are used. hardware.ini is protected against FTP downloads in that case.
+#
+# FTPUsername=your-ftp-user
+# FTPPassword=your-secret-password

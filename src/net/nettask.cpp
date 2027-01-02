@@ -18,9 +18,11 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "nettask.h"
-#include "dexnetconfig.h"
+#include "../config/hardwareconfig.h"
+#include "../config/ftpconfig.h"
 #include "netmanager.h"
 #include "ftpserver.h"
+#include "netlog.h"
 #include "../statusdisplay.h"
 
 #include <circle/net/mdnspublisher.h>
@@ -32,9 +34,11 @@
 // Time to wait for an IP address before the timeout is shown on the display
 static const unsigned ConnectTimeoutSeconds = 60;
 
-CNetworkTask::CNetworkTask (CDexNetConfig *pConfig, CStatusDisplay *pStatus)
+CNetworkTask::CNetworkTask (CHardwareConfig *pConfig, CFtpConfig *pFTPConfig,
+			    CStatusDisplay *pStatus)
 :	CTask (TASK_STACK_SIZE),
 	m_pConfig (pConfig),
+	m_pFTPConfig (pFTPConfig),
 	m_pStatus (pStatus),
 	m_pNet (0),
 	m_pFTPServer (0),
@@ -59,13 +63,10 @@ CNetworkTask::~CNetworkTask (void)
 
 void CNetworkTask::ShowIP (const char *pIPAddress, const char *pLine2)
 {
-	if (m_pStatus == 0)
-	{
-		return;
-	}
-
 	CString Line;
-	if (strlen (pIPAddress) <= CStatusDisplay::Columns - 3)
+
+	unsigned nColumns = m_pStatus != 0 ? m_pStatus->GetColumns () : 0;
+	if (nColumns >= 3 && strlen (pIPAddress) <= nColumns - 3)
 	{
 		Line.Format ("IP %s", pIPAddress);
 	}
@@ -74,12 +75,26 @@ void CNetworkTask::ShowIP (const char *pIPAddress, const char *pLine2)
 		Line = pIPAddress;
 	}
 
-	m_pStatus->Show ((const char *) Line, pLine2);
+	ShowState ((const char *) Line, pLine2);
+}
+
+void CNetworkTask::ShowState (const char *pLine1, const char *pLine2)
+{
+	// the network state always goes to the system log, because the status
+	// display may be in use by another component (e.g. the input test)
+	CNetLog::Write ("NET: %s / %s",
+			pLine1 != 0 ? pLine1 : "",
+			pLine2 != 0 ? pLine2 : "");
+
+	if (m_pStatus != 0)
+	{
+		m_pStatus->Show (pLine1, pLine2);
+	}
 }
 
 boolean CNetworkTask::StartFTPServer (const char *pIPAddress)
 {
-	if (!m_pConfig->IsFTPEnabled ())
+	if (m_pFTPConfig == 0 || !m_pFTPConfig->IsFTPEnabled ())
 	{
 		ShowIP (pIPAddress, "FTP OFF");
 
@@ -87,16 +102,22 @@ boolean CNetworkTask::StartFTPServer (const char *pIPAddress)
 	}
 
 	// never start the server with an empty user name or password
-	if (   strlen (m_pConfig->GetFTPUsername ()) == 0
-	    || strlen (m_pConfig->GetFTPPassword ()) == 0)
+	if (!m_pFTPConfig->HasCredentials ())
 	{
 		ShowIP (pIPAddress, "FTP NO CRED");
 
 		return FALSE;
 	}
 
-	m_pFTPServer = new CFTPServer (m_pConfig->GetFTPUsername (),
-				       m_pConfig->GetFTPPassword ());
+	const char *pUsername = m_pFTPConfig->GetFTPUsername ();
+
+	if (m_pFTPConfig->IsCredentialsFromHardware ())
+	{
+		// deprecated: the credentials should be stored in SD:/ftp.ini
+		CNetLog::Write ("CFG: FTP credentials from hardware.ini (use ftp.ini)");
+	}
+
+	m_pFTPServer = new CFTPServer (pUsername, m_pFTPConfig->GetFTPPassword ());
 	if (m_pFTPServer == 0 || !m_pFTPServer->Initialize ())
 	{
 		delete m_pFTPServer;
@@ -107,7 +128,7 @@ boolean CNetworkTask::StartFTPServer (const char *pIPAddress)
 		return FALSE;
 	}
 
-	if (m_pConfig->IsMDNSEnabled () && m_pMDNS == 0)
+	if (m_pFTPConfig->IsMDNSEnabled () && m_pMDNS == 0)
 	{
 		m_pMDNS = new CmDNSPublisher (CNetSubSystem::Get ());
 		if (m_pMDNS != 0)
@@ -125,26 +146,17 @@ boolean CNetworkTask::StartFTPServer (const char *pIPAddress)
 
 void CNetworkTask::Run (void)
 {
-	if (m_pStatus != 0)
-	{
-		m_pStatus->Show ("DEXED816", "WLAN INIT");
-	}
+	ShowState ("DEXED816", "WLAN INIT");
 
 	m_pNet = new CNetManager (m_pConfig);
 	if (m_pNet == 0 || !m_pNet->Start ())
 	{
-		if (m_pStatus != 0)
-		{
-			m_pStatus->Show ("DEXED816", "WLAN FAIL");
-		}
+		ShowState ("DEXED816", "WLAN FAIL");
 
 		return;			// network failed, audio continues without it
 	}
 
-	if (m_pStatus != 0)
-	{
-		m_pStatus->Show ("DEXED816", "WLAN CONNECT");
-	}
+	ShowState ("DEXED816", "WLAN CONNECT");
 
 	unsigned nStartTicks = CTimer::GetClockTicks ();
 	boolean bTimeoutShown = FALSE;
@@ -184,20 +196,14 @@ void CNetworkTask::Run (void)
 			m_bUp = FALSE;
 			nStartTicks = CTimer::GetClockTicks ();
 
-			if (m_pStatus != 0)
-			{
-				m_pStatus->Show ("NO WLAN", "440Hz TEST");
-			}
+			ShowState ("NO WLAN", "440Hz TEST");
 		}
 		else if (   !bTimeoutShown
 			 && CTimer::GetClockTicks () - nStartTicks >= ConnectTimeoutSeconds * CLOCKHZ)
 		{
 			bTimeoutShown = TRUE;
 
-			if (m_pStatus != 0)
-			{
-				m_pStatus->Show ("DEXED816", "WLAN NO IP");
-			}
+			ShowState ("DEXED816", "WLAN NO IP");
 		}
 
 		CScheduler::Get ()->MsSleep (500);

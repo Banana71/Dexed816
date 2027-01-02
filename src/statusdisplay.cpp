@@ -21,8 +21,11 @@
 
 #include <circle/util.h>
 
-CStatusDisplay::CStatusDisplay (CTerminalDevice *pTerminal)
-:	m_pTerminal (pTerminal)
+CStatusDisplay::CStatusDisplay (CTerminalDevice *pTerminal,
+				unsigned nColumns, unsigned nRows)
+:	m_pTerminal (pTerminal),
+	m_nColumns (nColumns),
+	m_nRows (nRows)
 {
 }
 
@@ -38,8 +41,12 @@ void CStatusDisplay::Show (const char *pLine1, const char *pLine2)
 	m_pTerminal->Write ("\x1B[H\x1B[J", 6);		// cursor home and clear screen
 
 	WriteLine (pLine1);
-	m_pTerminal->Write ("\n", 1);
-	WriteLine (pLine2);
+
+	if (m_nRows >= 2)
+	{
+		m_pTerminal->Write ("\n", 1);
+		WriteLine (pLine2);
+	}
 
 	m_Mutex.Release ();
 }
@@ -52,9 +59,9 @@ void CStatusDisplay::WriteLine (const char *pText)
 	}
 
 	size_t nLength = strlen (pText);
-	if (nLength > Columns)
+	if (nLength > m_nColumns)
 	{
-		nLength = Columns;
+		nLength = m_nColumns;
 	}
 
 	if (nLength > 0)

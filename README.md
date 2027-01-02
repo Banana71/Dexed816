@@ -5,10 +5,11 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-01** – v0.4.4: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
-I²C, 440-Hz-Testton über I²S/PCM5102 sowie WLAN, FatFs-SD-Karte und FTP-Server
-(ab v0.4.4 mit optionalem, geschütztem `dexed816.ini` für die FTP-Zugangsdaten, damit
-`minidexed.ini` per FTP kopiert werden kann).
+Stand: **2027-01-02** – v0.5.0: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+I²C, 440-Hz-Testton über I²S/PCM5102, WLAN, FatFs-SD-Karte und FTP-Server sowie
+(ab v0.5.0) die anwendungsunabhängige Konfiguration (`hardware.ini`, `ftp.ini`),
+Displaygeometrie aus der Konfiguration und der KY-040-Drehgeber mit einer generischen
+Eingabeschicht (inkl. Shortcut „Drücken und Drehen") und Eingabetest-Anzeige.
 Synth_Dexed ist eingebunden, wird aber noch nicht initialisiert.
 
 ## Feste externe Stände
@@ -38,14 +39,21 @@ src/                 Circle-Anwendung (main.cpp, kernel.cpp/h, version.h, config
 src/statusdisplay.*  Statusanzeige (2 Zeilen, Mutex-geschützt für Task-Zugriff)
 src/oscillator.*     Sinus-Oszillator, unverändert aus Circle sample/34-sounddevices
 src/synthmodule.h    Basisklasse des Oszillators, unverändert aus Circle sample/34-sounddevices
-src/net/dexnetconfig.*  minidexed.ini lesen (nur lesen, nie schreiben)
+src/config/hardwareconfig.*  hardware.ini lesen (nur lesen, nie schreiben)
+src/config/ftpconfig.*       ftp.ini lesen (nur lesen, nie schreiben)
+src/input/inputevent.h       generische Ereignisse (TInputEvent)
+src/input/eventqueue.h       ISR->Task-Ringpuffer (sperrfrei)
+src/input/ky040input.*       KY-040: Quadratur, Entprellung, Gesten, Shortcut
+src/input/inputtask.*        Eingabe-Task (5 ms), verteilt die Ereignisse
+src/inputtest.*              Eingabetest-Anzeige (Empfänger der Ereignisse)
 src/net/netmanager.*    WLAN-Gerät + CNetSubSystem + WPA-Supplicant
 src/net/nettask.*       Netzwerk-Task (Status, DHCP, FTP-Start)
 src/net/ftpserver.*     FTP-Listener (Port 21, max. 1 Client)   [Basis: mt32-pi]
 src/net/ftpworker.*     FTP-Session und Dateioperationen        [Basis: mt32-pi]
 src/net/ftppath.*       Pfadnormalisierung/-validierung, Denylist
-config/              circle-config.mk, minidexed.ini.sample, wpa_supplicant.conf.sample,
-                     dexed816.ini.sample (FTP-Zugangsdaten, geschützt)
+src/net/netlog.*        Diagnose-Log SD:/system.log
+config/              circle-config.mk, hardware.ini.sample, ftp.ini.sample,
+                     wpa_supplicant.conf.sample
 third_party/Circle/      Submodul, Pin 20bc3101… (Circle 51.1.1)
 third_party/Synth_Dexed/ Submodul, Pin 0dfa716f… (Release 2.0), noch nicht eingebunden
 .github/workflows/build-pi3.yml   CI-Build (AArch64, Raspberry Pi 3)
@@ -104,8 +112,12 @@ Referenz-Build ist der GitHub-Actions-Workflow `.github/workflows/build-pi3.yml`
 | `firmware/brcmfmac43455-sdio.bin`, `.txt`, `.clm_blob` | WLAN-Firmware CYW43455 (Pi 3 A+/B+, Pi 4), aus dem CI-Artefakt |
 | `firmware/brcmfmac43455-sdio.raspberrypi,5-model-b.*` | WLAN-Firmware Raspberry Pi 5 (gleicher Inhalt) |
 | `wpa_supplicant.conf` | **vom Anwender** aus `wpa_supplicant.conf.sample` erstellt (SSID/Passwort) |
-| `minidexed.ini` | **vom Anwender** aus `minidexed.ini.sample` erstellt (Netzwerk/FTP) |
-| `dexed816.ini` | **optional, empfohlen:** vom Anwender aus `dexed816.ini.sample` erstellt (nur `FTPUsername`/`FTPPassword`) |
+| `hardware.ini` | **vom Anwender** aus `hardware.ini.sample` erstellt (Display, Drehgeber, Taster, Netzwerk-Grundeinstellungen) |
+| `ftp.ini` | **vom Anwender** aus `ftp.ini.sample` erstellt (FTP-Server an/aus, Zugangsdaten, mDNS) |
+| `system.log` | wird bei Bedarf von Dexed816 angelegt (Diagnose, siehe unten) |
+
+Die früheren Dateinamen `minidexed.ini` und `dexed816.ini` werden **ab v0.5.0 nicht mehr
+gelesen** (keine Übergangsunterstützung, siehe „Migration von v0.4.x").
 
 Keine weitere Device-Tree-Datei nötig: die gepinnte Firmware enthält für den
 Raspberry Pi 3 keine separate `bcm2710-rpi-3-a-plus.dtb`, Circle nutzt die im
@@ -118,42 +130,55 @@ unangetastet und ist für die spätere MIDI-Kommunikation reserviert.
 
 | Parameter | Wert |
 |---|---|
-| Controller | SSD1306, 128 × 32 Pixel, I²C-Adresse **0x3C** |
+| Controller | SSD1306, 128 × 32 Pixel, I²C-Adresse **0x3C** (ab v0.5.0 aus `hardware.ini`: `SSD1306LCDI2CAddress`, `SSD1306LCDWidth`, `SSD1306LCDHeight`, `SSD1306LCDRotate`) |
 | Verdrahtung | SDA = GPIO2 (Pin 3), SCL = GPIO3 (Pin 5) |
 | Circle-Treiber | `CI2CMaster(1, FALSE, 0)` → I²C-Gerät 1, Konfiguration 0 = GPIO2/GPIO3 (Pi 2/3/4), 100 kHz |
-| Anzeige | `CSSD1306Display` + `CTerminalDevice` mit **`Font8x12`** (Zeichenzelle 8 × 15 px → 16 Spalten, 2 Zeilen) |
+| Anzeige | `CSSD1306Display` + `CTerminalDevice` mit **`Font8x12`** (Zeichenzelle 8 × 15 px → 16 Spalten, 2 Zeilen bei 128 × 32) |
+
+Ab v0.5.0 wird die Konfiguration **vor** dem Display gelesen (Bootreihenfolge: I²C →
+SD-Karte + `hardware.ini`/`ftp.ini` → Display/Terminal → Audio → Eingabe → Netzwerk),
+weil Adresse, Größe und Drehung aus `hardware.ini` kommen. Fehlt die Datei oder enthält
+sie ungültige Werte, gelten die Vorgabewerte (128 × 32, 0x3C, Drehung 0) – das Display
+verhält sich dann wie in v0.4.x. Unterstützt der Circle-Treiber einen Wert nicht
+(`SSD1306LCDWidth` ≠ 128, `SSD1306LCDHeight` ∉ {32, 64}, `SSD1306LCDRotate` ∉ {0, 180},
+`SSD1306LCDMirror` ≠ 0), wird der Vorgabewert verwendet bzw. der Wert ignoriert und
+in `SD:/system.log` vermerkt (`CFG: corrected values: …`).
 
 Ablauf der Initialisierung (jede Meldung erscheint erst nach dem erfolgreichen Schritt):
 
 ```
 DEXED816 BOOT   /  Circle OK        (Circle initialisiert, I²C + Display arbeiten)
 DEXED816 BOOT   /  I2C OK
-DEXED816 BOOT   /  SSD1306 READY
-Dexed816 0.3.0  /  I2S START...
-Dexed816 0.3.0  /  I2S ACTIVE
-Dexed816 0.3.0  /  440Hz TEST       (Endzustand, danach 1-Hz-Heartbeat der Act-LED)
+Dexed816 0.5.0  /  SSD1306 READY
+Dexed816 0.5.0  /  I2S START...
+Dexed816 0.5.0  /  I2S ACTIVE
+Dexed816 0.5.0  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
 ```
 
 Zum Font: `CTerminalDevice` nutzt standardmäßig `Font8x16` – dessen Zeichenzelle ist
 wegen `extra_height = 3` **19 px** hoch, in 32 px Höhe passt also nur **eine** Zeile
 (jedes `\n` scrollt die erste Zeile weg). Deshalb ist `Font8x12` (Zelle 8 × 15 px)
-fest eingestellt: 2 Zeilen à 15 px, 16 Spalten.
+fest eingestellt: bei 128 × 32 sind das 16 Spalten und 2 Zeilen (30 von 32 px genutzt),
+bei 128 × 64 vier Zeilen. `LCDColumns`/`LCDRows` werden auf die tatsächliche
+Terminalgröße geklemmt.
 
 Schlägt ein Schritt fehl, ist noch kein Ausgabemedium verfügbar; der Fehler wird
 über die **Act-LED** signalisiert (n Blinks, dann 1,5 s Pause, endlos).
-Ab Schritt 5 ist das Display bereits aktiv: dann wird der Fehler zusätzlich in
+Ab dem Audio-Schritt ist das Display bereits aktiv: dann wird der Fehler zusätzlich in
 Zeile 2 angezeigt (`I2S ALLOC FAIL`, `I2S QUEUE FAIL`, `I2S START FAIL`,
-`I2S STOPPED`).
+`I2S STOPPED`, `GPIO INIT FAIL`, `ENCODER FAIL`).
 
 | Blinks | Fehlgeschlagener Schritt |
 |---|---|
 | 1 | `CI2CMaster::Initialize()` (I²C-Controller) |
-| 2 | kein ACK auf 0x3C (Display nicht gefunden / Verdrahtung) |
+| 2 | kein ACK auf der konfigurierten Adresse (Display nicht gefunden / Verdrahtung) |
 | 3 | `CSSD1306Display::Initialize()` (SSD1306-Kommando abgelehnt) |
 | 4 | `CTerminalDevice::Initialize()` (Speicher/Terminal) |
 | 5 | `CI2SSoundBaseDevice` nicht anlegbar oder `AllocateQueue()` fehlgeschlagen |
 | 6 | `CI2SSoundBaseDevice::Start()` fehlgeschlagen (Clock/DMA) |
 | 7 | `IsActive()` im Betrieb unerwartet FALSE (I²S/DMA gestoppt) |
+| 8 | `CGPIOManager::Initialize()` fehlgeschlagen (Drehgeber-Interrupts, ab v0.5.0) |
+| 9 | Drehgeber ließ sich nicht initialisieren (ab v0.5.0) |
 
 Hinweise:
 
@@ -229,7 +254,8 @@ COscillator (440 Hz Sinus, Phase bleibt über Blockgrenzen erhalten)
 Nach dem Audio-Start (440-Hz-Ton läuft weiter) bringt ein eigener Task das Netzwerk hoch:
 
 ```
-Circle sysinit → I2C/SSD1306 → SD-Karte (SDHOST) + minidexed.ini → I2S/440 Hz starten
+Circle sysinit → I2C → SD-Karte (SDHOST) + hardware.ini/ftp.ini → SSD1306 → I2S/440 Hz
+              → Input-Task (KY-040, ab v0.5.0)
               → Net-Task: CBcm4343Device (FW aus SD:/firmware/) → CNetSubSystem (DHCP)
               → CWPASupplicant (SD:/wpa_supplicant.conf) → DHCP-IP → FTP-Server (Port 21)
 ```
@@ -243,19 +269,22 @@ Circle sysinit → I2C/SSD1306 → SD-Karte (SDHOST) + minidexed.ini → I2S/440
 | FTP | Port **21**, PASV-Port **9000** (fest), max. **1** Client, Idle-Timeout 60 s; `LIST` im **UNIX-`ls -l`-Format** (passend zu `SYST UNIX Type: L8`, wird von FileZilla und Total Commander erkannt) |
 | Audio | Queue **1000 ms** (`AllocateQueue(1000)`), Nachfüllung alle 50 ms per `CScheduler::MsSleep`, `Yield()` in allen Transfer-Schleifen |
 
-**Konfiguration** – `SD:/minidexed.ini` (nur lesen, wird nie von Dexed816 geschrieben;
-Beispiel: `config/minidexed.ini.sample`):
+**Konfiguration** – ab v0.5.0 aufgeteilt in `SD:/hardware.ini` (Netzwerk-Grundeinstellungen,
+Display, Drehgeber, Taster) und `SD:/ftp.ini` (FTP-Server, Zugangsdaten, mDNS). Beide werden
+nur gelesen, nie von Dexed816 geschrieben. Vollständige Schlüsselliste:
+siehe „Konfigurationsdateien (ab v0.5.0)" und die Sample-Dateien `config/hardware.ini.sample`
+und `config/ftp.ini.sample`.
 
-| Parameter | Default | Bedeutung |
-|---|---|---|
-| `NetworkEnabled` | 0 | 1 = WLAN/DHCP/FTP starten |
-| `NetworkType` | `wlan` | `wlan` implementiert; `ethernet` vorbereitet, nicht implementiert |
-| `NetworkDHCP` | 1 | 1 = DHCP, 0 = statische Adresse |
-| `NetworkHostname` | `dexed816` | Hostname für DHCP |
-| `NetworkIPAddress` / `NetworkSubnetMask` / `NetworkDefaultGateway` / `NetworkDNSServer` | – | nur bei `NetworkDHCP=0` |
-| `NetworkFTPEnabled` | 0 | 1 = FTP-Server starten |
-| `FTPUsername` / `FTPPassword` | – | **beide Pflicht**; fehlt eines → kein FTP-Start (`FTP NO CRED`). Empfohlen: in `dexed816.ini` (siehe unten), sonst in `minidexed.ini` |
-| `NetworkMDNSEnabled` | 0 | 1 = `_ftp._tcp` per `CmDNSPublisher` ankündigen |
+| Parameter | Datei | Default | Bedeutung |
+|---|---|---|---|
+| `NetworkEnabled` | `hardware.ini` | 0 | 1 = WLAN/DHCP/FTP starten |
+| `NetworkType` | `hardware.ini` | `wlan` | `wlan` implementiert; `ethernet` vorbereitet, nicht implementiert |
+| `NetworkDHCP` | `hardware.ini` | 1 | 1 = DHCP, 0 = statische Adresse |
+| `NetworkHostname` | `hardware.ini` | `dexed816` | Hostname für DHCP |
+| `NetworkIPAddress` / `NetworkSubnetMask` / `NetworkDefaultGateway` / `NetworkDNSServer` | `hardware.ini` | – | nur bei `NetworkDHCP=0` |
+| `NetworkFTPEnabled` | `ftp.ini` | 0 | 1 = FTP-Server starten |
+| `FTPUsername` / `FTPPassword` | `ftp.ini` | – | **beide Pflicht**; fehlt eines → kein FTP-Start (`FTP NO CRED`). Fallback (veraltet): Zugangsdaten in `hardware.ini` (dann ist `hardware.ini` geschützt) |
+| `NetworkMDNSEnabled` | `ftp.ini` | 0 | 1 = `_ftp._tcp` per `CmDNSPublisher` ankündigen |
 
 **Sicherheit (wichtig):** FTP überträgt Benutzername, Passwort und Daten **unverschlüsselt**.
 Nur für ein vertrauenswürdiges lokales Netz gedacht – **keine Portweiterleitung ins Internet**.
@@ -263,10 +292,11 @@ Nur für ein vertrauenswürdiges lokales Netz gedacht – **keine Portweiterleit
 - Wurzelverzeichnis ist ausschließlich `SD:` (keine Volume-Navigation, kein Zugriff auf andere Laufwerke).
 - Pfadvalidierung vor jeder Dateioperation: `..` wird aufgelöst und am SD-Root abgeschnitten,
   `:`, `\`, Steuerzeichen und überlange Namen werden abgelehnt → kein Ausbruch aus `SD:`.
-- **Geschützte Dateien** (in jedem Verzeichnis, Groß/Kleinschreibung egal): `wpa_supplicant.conf`
-  und `dexed816.ini` → **kein Download, kein SIZE, kein Umbenennen, kein Löschen, nicht in LIST/NLST**.
-  Upload ist erlaubt (atomar, siehe unten). `minidexed.ini` ist nur dann geschützt, wenn die
-  FTP-Zugangsdaten **nicht** in `dexed816.ini` stehen (siehe „minidexed.ini per FTP kopieren“).
+- **Geschützte Dateien** (in jedem Verzeichnis, Groß/Kleinschreibung egal): `wpa_supplicant.conf`,
+  `ftp.ini` sowie die **alten** Namen `dexed816.ini` und `minidexed.ini` (sie werden nicht mehr
+  gelesen, können aber noch Zugangsdaten enthalten) → **kein Download, kein SIZE, kein Umbenennen,
+  kein Löschen, nicht in LIST/NLST**. Upload ist erlaubt (atomar, siehe unten). `hardware.ini` ist
+  nur dann geschützt, wenn die FTP-Zugangsdaten **nicht** in `ftp.ini` stehen (Fallback).
 - **Atomarer Upload:** Daten gehen in `<ziel>.dxpart`, danach `f_sync`/`f_close`, erst dann wird die
   vorhandene Zieldatei gelöscht und die Temp-Datei umbenannt. Bei Abbruch/Fehler bleibt das Original
   unverändert, die `.dxpart`-Datei wird entfernt und nie in Listings gezeigt.
@@ -277,20 +307,20 @@ Nur für ein vertrauenswürdiges lokales Netz gedacht – **keine Portweiterleit
   (`m_DataBuffer`, Kommando- und Kontrollpuffer) – mit 512 B wurden vorher ~65 % der
   Upload-Daten verworfen (12,3 MB gesendet → 4,3 MB gespeichert).
 
-**`minidexed.ini` per FTP kopieren (ab v0.4.4):**
-1. `dexed816.ini.sample` auf die SD-Karte kopieren, in `dexed816.ini` umbenennen und
-   `FTPUsername`/`FTPPassword` eintragen (die gleichen Zugangsdaten wie bisher).
-2. `FTPUsername`/`FTPPassword` aus `minidexed.ini` **entfernen** (oder auskommentieren) –
-   sonst steht das Passwort weiter in einer dann frei lesbaren Datei.
-3. Neu starten. Dexed816 liest die Zugangsdaten jetzt aus `dexed816.ini`; `minidexed.ini`
-   ist damit ein normales Konfigurationsfile: **sichtbar in LIST/NLST, Download (RETR),
-   SIZE, Umbenennen, Löschen und atomarer Upload** sind erlaubt – also mit Total Commander
-   oder FileZilla einfach kopierbar. `dexed816.ini` und `wpa_supplicant.conf` bleiben geschützt.
+**`hardware.ini` per FTP kopieren (ab v0.5.0):**
+1. `ftp.ini.sample` auf die SD-Karte kopieren, in `ftp.ini` umbenennen und
+   `NetworkFTPEnabled=1`, `FTPUsername` und `FTPPassword` eintragen.
+2. In `hardware.ini` dürfen **keine** FTP-Zugangsdaten stehen (oder auskommentiert bleiben) –
+   sonst steht das Passwort in einer dann frei lesbaren Datei.
+3. Neu starten. Dexed816 liest die Zugangsdaten jetzt aus `ftp.ini`; `hardware.ini` ist damit
+   ein normales Konfigurationsfile: **sichtbar in LIST/NLST, Download (RETR), SIZE, Umbenennen,
+   Löschen und atomarer Upload** sind erlaubt – also mit Total Commander oder FileZilla einfach
+   kopierbar. `ftp.ini` und `wpa_supplicant.conf` bleiben geschützt.
 
-Hinweis: Die Schutz-Entscheidung fällt **beim Start**. Lädt man `dexed816.ini` erst während
-einer FTP-Sitzung hoch, wird `minidexed.ini` erst nach dem nächsten Neustart frei.
-Ohne `dexed816.ini` bleibt alles wie bisher (Zugangsdaten aus `minidexed.ini`,
-`minidexed.ini` geschützt).
+Hinweis: Die Schutz-Entscheidung fällt **beim Start**. Lädt man `ftp.ini` erst während einer
+FTP-Sitzung hoch, wird `hardware.ini` erst nach dem nächsten Neustart frei.
+Ohne `ftp.ini` (oder ohne Zugangsdaten darin) bleibt alles wie bisher: Zugangsdaten aus
+`hardware.ini`, `hardware.ini` geschützt.
 
 **Warum nicht in `wpa_supplicant.conf`?** Das wurde geprüft und ist **nicht** möglich:
 Circle baut wpa_supplicant ohne `WPA_IGNORE_CONFIG_ERRORS` (`wpa_supplicant/Makefile.circle`).
@@ -304,6 +334,9 @@ das WLAN würde gar nicht mehr starten.
 `NO WLAN / 440Hz TEST` (Verbindung verloren), `WLAN FAIL`, `WLAN NO IP` (60 s ohne DHCP).
 Die IP-Adresse ist die tatsächlich vom DHCP bezogene Adresse; bei Adressen über 13 Zeichen
 entfällt das `IP `-Präfix.
+Ab v0.5.0 wird **jeder** dieser Zustände zusätzlich in `SD:/system.log` geschrieben
+(`NET: <Zeile 1> / <Zeile 2>`), denn mit aktivem Drehgeber gehört das Display der
+Eingabetest-Anzeige (siehe dort).
 
 **Bekannte Einschränkungen:**
 - Nur **WLAN** ist implementiert; Ethernet (Pi 4/5 `CBcm54213Device`, USB-LAN78xx) ist in
@@ -314,15 +347,17 @@ entfällt das `IP `-Präfix.
 - FTP ist unverschlüsselt (siehe oben) und auf einen Client begrenzt.
 - mDNS ist optional und standardmäßig aus.
 
-**Diagnose (ab v0.4.1):**
-- `SD:/dexed816.log` – wird bei Bedarf geschrieben: Audio-Stall-Ereignisse immer
-  (`AUDIO STALL: <n> of 48000 frames in queue`), der komplette FTP-Dialog nur mit
-  `NetworkDebug=1` (`<` = Kommando vom Client, `>` = Antwort; `PASS` wird maskiert).
+**Diagnose (ab v0.4.1, Logdatei ab v0.5.0 `system.log`):**
+- `SD:/system.log` – wird bei Bedarf geschrieben: Audio-Stall-Ereignisse immer
+  (`AUDIO STALL: <n> of 48000 frames in queue`), korrigierte Konfigurationswerte
+  (`CFG: corrected values: …`), Netzwerkzustände (`NET: …`) sowie der komplette
+  FTP-Dialog nur mit `NetworkDebug=1` (`<` = Kommando vom Client, `>` = Antwort;
+  `PASS` wird maskiert).
 - Ein `AUDIO STALL`-Eintrag bedeutet: die Sound-Queue lief leer (Software-Störung,
   z. B. ein Task hat zu lange blockiert). **Kein** Eintrag trotz Knacksen deutet auf
   Datenkorruption oder ein elektrisches Problem hin (z. B. WLAN-Stromspitzen auf der
   Versorgung des PCM5102).
-- Gegenprobe: `NetworkEnabled=0` in `minidexed.ini` und neu starten. Knackst es dann
+- Gegenprobe: `NetworkEnabled=0` in `hardware.ini` und neu starten. Knackst es dann
   nicht mehr, hängt es mit der Netzwerk-Aktivität zusammen.
 
 **Herkunft des FTP-Codes:** `src/net/ftpserver.*` und `src/net/ftpworker.*` sind von
@@ -342,9 +377,214 @@ git config core.autocrlf false
 git submodule foreach --recursive "git config core.autocrlf false"
 ```
 
+## Konfigurationsdateien (ab v0.5.0)
+
+Drei Dateien im Wurzelverzeichnis der SD-Karte, alle vom Anwender gepflegt und von
+Dexed816 **nur gelesen** (nie geschrieben, nie umbenannt, nie neu erzeugt):
+
+| Datei | Inhalt | Vorlage |
+|---|---|---|
+| `hardware.ini` | Hardware und Gerät: Display, Drehgeber, Taster, Netzwerk-Grundeinstellungen | `config/hardware.ini.sample` |
+| `ftp.ini` | nur FTP: Server an/aus, Zugangsdaten, mDNS | `config/ftp.ini.sample` |
+| `wpa_supplicant.conf` | nur WLAN (SSID/Passwort), Format von wpa_supplicant | `config/wpa_supplicant.conf.sample` |
+
+Eine `global.ini` gibt es in Dexed816 **nicht** (sie wird nicht gelesen und in dieser
+Phase nicht eingeführt).
+
+### `hardware.ini` – alle Schlüssel
+
+| Schlüssel | Default | Bedeutung / gültige Werte |
+|---|---|---|
+| `SSD1306LCDI2CAddress` | `0x3c` | I²C-Adresse des Displays (Hex erlaubt); nur `0x3c`/`0x3d`, sonst Vorgabe |
+| `SSD1306LCDWidth` | 128 | Pixel; der Circle-Treiber kann nur 128 (anderer Wert → 128) |
+| `SSD1306LCDHeight` | 32 | Pixel; 32 oder 64 (anderer Wert → 32) |
+| `SSD1306LCDRotate` | 0 | Grad; 0 oder 180 (anderer Wert → 0) |
+| `SSD1306LCDMirror` | 0 | **nicht unterstützt**; 1 wird ignoriert und im Log vermerkt |
+| `LCDColumns` | 16 | Zeichen pro Zeile; auf die Terminalbreite geklemmt (128 px / 8 px = 16) |
+| `LCDRows` | 2 | Zeilen; auf die Terminalhöhe geklemmt (32 px / 15 px = 2, bei 128 × 64 = 4) |
+| `EncoderEnabled` | 0 | 1 = Drehgeber + Eingabetest-Anzeige aktiv |
+| `EncoderPinClock` | 10 | GPIO CLK (Kanal A); 0…27 |
+| `EncoderPinData` | 9 | GPIO DT (Kanal B); 0…27, darf nicht gleich `EncoderPinClock` sein |
+| `EncoderResolution` | `full` | `full`, `half`, `quarter`; anderer Wert → `full` |
+| `ButtonPinPrev` / `ButtonPinNext` | 0 | GPIO; 0 = Taste nicht verwendet |
+| `ButtonPinBack` / `ButtonPinSelect` / `ButtonPinHome` | 11 | GPIO; beim KY-040 alles der Encoder-Taster |
+| `ButtonPinShortcut` | 11 | GPIO des Tasters, der eine Drehung zum Shortcut macht (**keine** Aktion) |
+| `ButtonActionPrev` / `ButtonActionNext` | (leer) | Aktionsname für die Anwendungsebene (`click`, `doubleclick`, `longpress`, `dec`, `inc`, leer) |
+| `ButtonActionBack` | `longpress` | wie oben |
+| `ButtonActionSelect` | `click` | wie oben |
+| `ButtonActionHome` | `doubleclick` | wie oben |
+| `DoubleClickTimeout` | 220 | ms; kleiner als 20 → 20 |
+| `LongPressTimeout` | 280 | ms; kleiner als `DoubleClickTimeout` → auf diesen Wert angehoben |
+| `NetworkEnabled` | 0 | 1 = WLAN/DHCP/FTP starten |
+| `NetworkType` | `wlan` | `wlan`; `ethernet` vorbereitet, nicht implementiert |
+| `NetworkDHCP` | 1 | 1 = DHCP, 0 = statische Adresse |
+| `NetworkHostname` | `dexed816` | Hostname für DHCP/mDNS |
+| `NetworkIPAddress` / `NetworkSubnetMask` / `NetworkDefaultGateway` / `NetworkDNSServer` | (0) | nur bei `NetworkDHCP=0` |
+| `NetworkDebug` | 0 | 1 = ausführliches FTP-Log in `SD:/system.log` |
+| `FTPUsername` / `FTPPassword` | (leer) | **veraltet** – nur Fallback, wenn `ftp.ini` keine Zugangsdaten liefert; dann ist `hardware.ini` geschützt |
+
+Die `ButtonAction*`-Namen werden gelesen und gespeichert; die generische Eingabeschicht
+meldet unabhängig davon **alle** Gesten. Welche Bedeutung ein Ereignis hat, legt später
+die Anwendung fest (in dieser Phase: die Eingabetest-Anzeige).
+
+### `ftp.ini` – alle Schlüssel
+
+| Schlüssel | Default | Bedeutung |
+|---|---|---|
+| `NetworkFTPEnabled` | 0 | 1 = FTP-Server starten |
+| `FTPUsername` | (leer) | Login; **Pflicht** |
+| `FTPPassword` | (leer) | Passwort; **Pflicht** (fehlt eines → `FTP NO CRED`) |
+| `NetworkMDNSEnabled` | 0 | 1 = `_ftp._tcp` per mDNS ankündigen |
+
+### Validierung und Protokollierung
+
+Ungültige Werte führen **nie** zu einer fehlerhaften Initialisierung: sie werden durch den
+dokumentierten Vorgabewert ersetzt (bzw. geklemmt/ignoriert) und in `SD:/system.log` unter
+`CFG: corrected values: …` aufgeführt. Passwörter werden nie geloggt und nie angezeigt.
+
+### Migration von v0.4.x (strikt, kein Fallback)
+
+Die alten Dateinamen werden **nicht mehr gelesen** – es gibt bewusst keine
+Übergangsunterstützung. Auf der SD-Karte:
+
+1. `minidexed.ini` → in `hardware.ini` umbenennen. Danach die neuen Schlüssel aus
+   `config/hardware.ini.sample` ergänzen (Display, Encoder, Taster).
+2. `dexed816.ini` → in `ftp.ini` umbenennen und **`NetworkFTPEnabled=1` ergänzen**
+   (der Schalter stand bisher in `minidexed.ini`).
+3. `NetworkMDNSEnabled` aus `hardware.ini` nach `ftp.ini` verschieben (falls genutzt).
+4. Neu starten. Ohne `ftp.ini` bleibt der FTP-Server aus (`FTP OFF`), ohne
+   `hardware.ini` bleibt das Netzwerk aus (Vorgabewerte).
+
+Die alten Dateien können gelöscht werden; solange sie auf der Karte liegen, bleiben sie
+über FTP gesperrt (sie können Zugangsdaten enthalten) – nur der Zugriff auf der SD-Karte
+direkt ist möglich.
+
+## GPIO-Belegung und KY-040 (ab v0.5.0)
+
+| Funktion | GPIO | Anmerkung |
+|---|---|---|
+| SSD1306 SDA / SCL | 2 / 3 | I²C1 (`CI2CMaster(1, FALSE, 0)`) |
+| KY-040 CLK (A) | 10 | neu, `GPIOModeInputPullUp` |
+| KY-040 DT (B) | 9 | neu, `GPIOModeInputPullUp` |
+| KY-040 SW | 11 | neu, = `ButtonPinShortcut` |
+| MIDI UART | 14 / 15 | **reserviert**, nicht initialisiert, kein Debug |
+| I²S BCLK / LRCLK / DOUT | 18 / 19 / 21 | PCM5102 |
+| WLAN SDIO | 22–27 | Circle-intern (ALT3) |
+| SD-Karte (SDHOST) | 48–53 | Circle `CEMMCDevice` |
+
+**Konfliktprüfung:** GPIO 9/10/11 sind auf dem 40-Pin-Header `SPI0` (MISO/MOSI/SCLK) –
+im Projekt ist **kein** SPI-Gerät aktiv; SD-Karte (SDHOST 48–53), WLAN (SDIO 22–27),
+I²C (2/3), I²S (18–21) und MIDI (14/15) bleiben unberührt. Wird später ein SPI-Display
+ergänzt, muss die Encoder-Belegung neu bewertet werden.
+
+**Verdrahtung KY-040 (nur 3,3 V!):** VCC → Pin 1 (3,3 V), GND → Pin 6, CLK → GPIO10
+(Pin 19), DT → GPIO9 (Pin 21), SW → GPIO11 (Pin 23). Der Raspberry Pi ist **nicht**
+5 V-tolerant – das Modul darf niemals mit 5 V versorgt oder an 5 V betrieben werden.
+Die 10-kΩ-Pull-ups des Moduls nach VCC sind ausreichend; zusätzlich schaltet Circle die
+internen (~50 kΩ) Pull-ups ein (`GPIOModeInputPullUp`).
+
+## Eingabeschicht (ab v0.5.0)
+
+Aufbau (anwendungsunabhängig, keine Menüs, keine Synthesizer-Kenntnisse):
+
+```
+GPIO-Interrupt (CLK/DT)  →  Quadraturtabelle  →  Ringpuffer (sperrfrei)
+        ↓                                              ↓
+   nur Pegel lesen,          CKY040Input::Process()  (Task, alle 5 ms)
+   keinen Log/Display        → Auflösung, Entprellung, Gesten, Shortcut
+                                                      ↓
+                              TInputEvent  →  CInputEventHandler (Anwendung)
+```
+
+- **ISR**: liest CLK/DT, 4-Bit-Quadraturtabelle (wie Circle `addon/sensor/ky040.cpp`,
+  Tabelle übernommen), legt ±1 in einen Ringpuffer. Kein Timer, kein Log, kein Display.
+- **`Process()`** (Task-Kontext, alle 5 ms über `CInputTask`): Schritte zählen,
+  Auflösung, Tasterabtastung mit 20 ms Entprellung, Gesten-Zeitlogik, Shortcut.
+- **Ereignisse (`TInputEvent`)**: `RotateLeft`, `RotateRight`, `ShortcutLeft`,
+  `ShortcutRight`, `Press`, `Release`, `Click`, `LongPress`, `DoubleClick`.
+
+| `EncoderResolution` | Gültige Quadraturübergänge pro Ereignis | Ereignisse pro Rastung |
+|---|---|---|
+| `full` (Vorgabe) | 4 | 1 |
+| `half` | 2 | 2 |
+| `quarter` | 1 | 4 |
+
+Der Akkumulator behält Reste (kein Verlust bei `half`/`quarter`); ein Richtungswechsel
+verwirft einen unvollständigen Schritt.
+
+**Tastergesten** (Zeiten aus `hardware.ini`): `Press`/`Release` werden nach 20 ms
+Entprellung gemeldet. `Click` entsteht erst, wenn die Taste losgelassen wurde **und** das
+`DoubleClickTimeout`-Fenster ohne zweiten Druck abgelaufen ist (wie DreamDexed, d. h. ein
+Klick wird um bis zu `DoubleClickTimeout` verzögert). Zwei Drücke innerhalb des Fensters
+ergeben beim zweiten Loslassen genau einen `DoubleClick` (kein `Click`). Nach
+`LongPressTimeout` im gedrückten Zustand entsteht genau ein `LongPress`; beim Loslassen
+folgt dann kein `Click`.
+
+**Shortcut (Drücken und Drehen)** – Verhalten wie DreamDexed
+(`Banana71/DreamDexed`, Branch `LifeScreen`, `src/userinterface.cpp` /
+`src/uibuttons.cpp`):
+
+| Bedienung | Ergebnis |
+|---|---|
+| Drehen, Taste nicht gedrückt | `RotateLeft` / `RotateRight` |
+| Taste halten und drehen | `ShortcutLeft` / `ShortcutRight`; der Tastendruck ist **verbraucht** |
+| Loslassen nach Shortcut | nur `Release` – **kein** `Click`, kein `LongPress`, kein `DoubleClick` |
+| Halten über `LongPressTimeout` ohne Drehen | `LongPress` (danach Drehen → weiterhin Shortcut) |
+| Mehrere Drehungen bei gehaltener Taste | jede Drehung ein eigenes Shortcut-Ereignis |
+| Loslassen mitten in einer Drehbewegung | die nächste Drehung ist wieder normal (`Rotate*`) |
+
+DreamDexed erreicht das über `ResetButton(ButtonPinShortcut)` bei jeder Drehung mit
+gedrückter Taste (`m_numClicks = 0`, Timer auf `longPressTimeout`) und behandelt die
+Ereignisse als `MenuEventPressAndStepUp/Down` in `GlobalShortcutHandler()` /
+`TGShortcutHandler()` / `OPShortcutHandler()`. Diese Menülogik ist Dexed-spezifisch und
+wurde **nicht** übernommen – bei Dexed816 heißen die Ereignisse generisch
+`ShortcutLeft`/`ShortcutRight`.
+
+Bewusste Abweichungen zur Referenz: Verarbeitung im Task- statt im Interrupt-Kontext
+(DreamDexed ruft den Handler direkt aus dem GPIO-Interrupt von `CKY040`) und kein
+„120 s halten → Reboot".
+
+## Eingabetest-Anzeige und Testanleitung (ab v0.5.0)
+
+Mit `EncoderEnabled=1` übernimmt die Testanzeige das Display (der Netzwerkstatus geht
+dann nach `SD:/system.log`). Sie ist nur ein Empfänger der Ereignisse und enthält keine
+Hardware-Zugriffe:
+
+```
+ROT RIGHT  42        Zeile 1: letzte Drehrichtung, Drehzähler
+RAW RELEASE          Zeile 2 (Seite A, 1,5 s): letztes rohes Tasterereignis
+G:DBL S:LEFT         Zeile 2 (Seite B, 1,5 s): letzte Geste, letzter Shortcut
+```
+
+Die Anzeige wird höchstens alle 100 ms neu geschrieben (I²C, 100 kHz: ein Vollbild
+dauert ca. 50 ms) – schnelles Drehen erhöht also nicht die I²C-Last.
+
+**Manuelle Prüfung (Pi 3 A+ mit KY-040):**
+
+1. `hardware.ini` + `ftp.ini` + `wpa_supplicant.conf` anlegen, KY-040 wie oben
+   verdrahten, booten → 440-Hz-Ton läuft, Testanzeige erscheint.
+2. **Drehen**: links/rechts → `ROT LEFT` / `ROT RIGHT`, Zähler läuft mit.
+3. **Auflösung**: `EncoderResolution` auf `half` bzw. `quarter` setzen → 2 bzw. 4
+   Ereignisse pro Rastung.
+4. **Schnelldrehen**: 10 s zügig in beide Richtungen → Zähler passt zur Rastungszahl.
+5. **Taster**: kurz → `RAW PRESS`/`RAW RELEASE`, danach `G:CLICK`; zweimal kurz →
+   `G:DBL` (kein `CLICK` davor); ≥ 280 ms halten → `G:LONG`, Loslassen ohne `CLICK`.
+6. **Shortcut**: Taste halten und drehen → `S:LEFT`/`S:RIGHT`, **kein** `CLICK`/`LONG`;
+   mehrfach drehen → jedes Ereignis; loslassen → nur `RELEASE`.
+7. **Display**: `SSD1306LCDHeight=64` → 4 Zeilen; `SSD1306LCDRotate=180` → gedreht;
+   `SSD1306LCDWidth=64`, `SSD1306LCDHeight=48`, `SSD1306LCDMirror=1` → Anzeige startet
+   normal, `CFG: corrected values` in `SD:/system.log`.
+8. **Belastung**: 1 MB per FTP hoch-/runterladen **während** schnellem Drehen, Shortcuts,
+   Klick/Long/Double → Ton bleibt stabil, `SD:/system.log` enthält **kein** `AUDIO STALL`.
+9. **Gegenprobe strikt**: `hardware.ini` testweise in `minidexed.ini` umbenennen → Netz
+   und Encoder bleiben aus (wie dokumentiert, kein Fallback).
+
 ## Nächste Schritte (noch offen)
 
-- Image v0.4.0 auf die SD-Karte schreiben, `wpa_supplicant.conf` + `minidexed.ini` anlegen,
-  WLAN/DHCP/FTP auf dem Pi 3 A+ testen (FTP-Client im gleichen LAN, Ton läuft weiter)
-- Danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`)
+- Image v0.5.0 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
+  Encoder-Test auf dem Pi 3 A+ durchführen (siehe „Eingabetest-Anzeige und Testanleitung")
+- Danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`) – die Anwendung darf dann
+  die generischen `TInputEvent`-Ereignisse für ihre Menüs auswerten
+- Später: MIDI-Hardware-Schlüssel in `hardware.ini`, `global.ini` (falls gebraucht),
+  SPI-Display (dann Encoder-GPIO neu bewerten)
 - GPL-3.0-Lizenztext (`LICENSE`) für Dexed816 ergänzen (Circle ist GPL-3.0)

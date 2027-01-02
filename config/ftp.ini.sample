@@ -1,0 +1,33 @@
+#
+# ftp.ini.sample - FTP configuration
+#
+# Copy this file to the root directory of the SD card and rename it to
+# "ftp.ini". Fill in your own FTP user name and password.
+#
+# The file contains FTP settings only. Dexed816 only READS this file, it never
+# writes it back.
+#
+# Why a separate file?
+#   - "wpa_supplicant.conf" must stay in the WPA-supplicant format; unknown
+#     entries there would make the WLAN configuration invalid.
+#   - "hardware.ini" is the hardware configuration and should be freely
+#     accessible via FTP (copy, edit, replace). As long as the FTP credentials
+#     are stored here, Dexed816 does NOT protect "hardware.ini".
+#
+# This file itself is protected: it is never shown in a FTP directory listing
+# and can not be downloaded, renamed or deleted via FTP (uploading a new
+# version is allowed).
+#
+# NEVER commit a real file with your credentials to a repository!
+#
+
+# 1 = start the FTP server (port 21) after the network is up
+NetworkFTPEnabled=1
+
+# Login for the FTP server: FTPUsername and FTPPassword MUST be set, otherwise
+# the server does not start. An anonymous login is not possible.
+FTPUsername=admin
+FTPPassword=change-me
+
+# 1 = announce the FTP service via mDNS as "_ftp._tcp" (optional)
+NetworkMDNSEnabled=0

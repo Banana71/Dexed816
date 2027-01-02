@@ -23,19 +23,24 @@
 #include <circle/sched/task.h>
 #include <circle/types.h>
 
-class CDexNetConfig;
+class CHardwareConfig;
+class CFtpConfig;
 class CNetManager;
 class CFTPServer;
 class CmDNSPublisher;
 class CStatusDisplay;
 
 /// \class CNetworkTask
-/// \brief Brings up the network after the audio has been started and keeps the
-///	   status display up to date. Never blocks the audio path (yields).
+/// \brief Brings up the network after the audio has been started and reports
+///	   the network state on the status display and in the system log.
+///	   Never blocks the audio path (yields).
 class CNetworkTask : public CTask
 {
 public:
-	CNetworkTask (CDexNetConfig *pConfig, CStatusDisplay *pStatus);
+	/// \param pStatus Status display or 0, if the display is used by another
+	///		  component (the network state is always written to the log)
+	CNetworkTask (CHardwareConfig *pConfig, CFtpConfig *pFTPConfig,
+		      CStatusDisplay *pStatus);
 	~CNetworkTask (void);
 
 	void Run (void) override;
@@ -44,10 +49,12 @@ public:
 
 private:
 	void ShowIP (const char *pIPAddress, const char *pLine2);
+	void ShowState (const char *pLine1, const char *pLine2);
 	boolean StartFTPServer (const char *pIPAddress);
 
 private:
-	CDexNetConfig	 *m_pConfig;
+	CHardwareConfig	 *m_pConfig;
+	CFtpConfig	 *m_pFTPConfig;
 	CStatusDisplay	 *m_pStatus;
 	CNetManager	 *m_pNet;
 	CFTPServer	 *m_pFTPServer;
