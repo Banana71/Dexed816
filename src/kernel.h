@@ -51,6 +51,7 @@
 #include "input/inputmonitor.h"
 #include "inputtest.h"
 #include "net/nettask.h"
+#include "net/netlogdev.h"
 
 enum TShutdownMode
 {
@@ -126,7 +127,8 @@ private:
 	CScheduler		m_Scheduler;		// required for the network and input tasks
 	CHardwareConfig	       *m_pHardwareConfig;	// hardware.ini (display, encoder, network basics)
 	CFtpConfig	       *m_pFTPConfig;		// ftp.ini (FTP server and credentials)
-	CNetworkTask	       *m_pNetTask;		// brings up WLAN/DHCP/FTP after the audio start
+	CNetLogDevice	       *m_pLogDevice;		// logger target (SD:/system.log)
+	CNetworkTask	       *m_pNetTask;		// brings up WLAN/DHCP/FTP after the audio start		// brings up WLAN/DHCP/FTP after the audio start
 	CKY040Input	       *m_pEncoder;		// generic rotary encoder input
 	CInputTestDisplay      *m_pInputTest;		// input test screen (this phase)
 	CInputMonitor	       *m_pInputMonitor;	// logs the events, forwards to the screen

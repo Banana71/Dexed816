@@ -5,7 +5,7 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-02** – v0.5.6: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+Stand: **2027-01-02** – v0.5.7: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
 I²C, 440-Hz-Testton über I²S/PCM5102, WLAN, FatFs-SD-Karte und FTP-Server sowie
 (ab v0.5.0) die anwendungsunabhängige Konfiguration (`hardware.ini`, `ftp.ini`),
 Displaygeometrie aus der Konfiguration und der KY-040-Drehgeber mit einer generischen
@@ -149,10 +149,10 @@ Ablauf der Initialisierung (jede Meldung erscheint erst nach dem erfolgreichen S
 ```
 DEXED816 BOOT   /  Circle OK        (Circle initialisiert, I²C + Display arbeiten)
 DEXED816 BOOT   /  I2C OK
-Dexed816 0.5.6  /  SSD1306 READY
-Dexed816 0.5.6  /  I2S START...
-Dexed816 0.5.6  /  I2S ACTIVE
-Dexed816 0.5.6  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
+Dexed816 0.5.7  /  SSD1306 READY
+Dexed816 0.5.7  /  I2S START...
+Dexed816 0.5.7  /  I2S ACTIVE
+Dexed816 0.5.7  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
 ```
 
 Zum Font: `CTerminalDevice` nutzt standardmäßig `Font8x16` – dessen Zeichenzelle ist
@@ -349,7 +349,7 @@ Eingabetest-Anzeige (siehe dort).
 **Diagnose (ab v0.4.1, Logdatei ab v0.5.0 `system.log`, erweitert in v0.5.1/0.5.2):**
 - `SD:/system.log` – wird bei jedem **Kaltstart gelöscht** (ab v0.5.2) und neu geschrieben,
   enthält also nur die aktuelle Sitzung:
-  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.6`, `BOOT: I2C master and SD card
+  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.7`, `BOOT: I2C master and SD card
     mounted (SD:/)`, `CFG: hardware.ini loaded` / `… missing, using the defaults`,
     `CFG: ftp.ini loaded` / `… missing, FTP disabled`, `BOOT: display 128x32 @ 0x3c rot 0,
     400000 Hz, terminal 16x2, text 16x2`,
@@ -367,6 +367,11 @@ Eingabetest-Anzeige (siehe dort).
     64er-Puffer passten.
   - **Netzwerkzustände** (`NET: …`), **korrigierte Konfigurationswerte**
     (`CFG: corrected values: …`).
+  - **Circle-Logger** (ab v0.5.7): jede Logger-Zeile landet als `LOG: <Modul>: <Text>`
+    in der Datei, z. B. `LOG: wlan: ether4330: no response to sdio access: ocr = 0` oder
+    `LOG: kernel: assertion failed: s->stackptr < ERROR_STACK_SIZE`. Dafür steht der
+    Logger auf `LogDebug` (dadurch sind auch die Meldungen des WLAN-/Plan-9-Treibers
+    sichtbar, die vorher nur auf `LogDebug` ausgegeben und verworfen wurden).
   - **Audio-Stall-Ereignisse** immer (`AUDIO STALL: <n> of 48000 frames in queue`).
   - Der komplette FTP-Dialog nur mit `NetworkDebug=1` (`<` = Kommando vom Client,
     `>` = Antwort; `PASS` wird maskiert).
@@ -700,7 +705,7 @@ sich von selbst auf (wie in Circles `CKY040` und in DreamDexed), und der Zählpu
 
 ## Nächste Schritte (noch offen)
 
-- Image v0.5.6 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
+- Image v0.5.7 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
   Encoder-Test auf dem Pi 3 A+ durchführen (siehe „Eingabetest-Anzeige und Testanleitung")
 - Danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`) – die Anwendung darf dann
   die generischen `TInputEvent`-Ereignisse für ihre Menüs auswerten

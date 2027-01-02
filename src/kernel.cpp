@@ -56,7 +56,7 @@
 #define ERROR_LCD_INIT		10	// CHD44780Device::Initialize() failed
 
 CKernel::CKernel (void)
-:	m_Logger (LogWarning),
+:	m_Logger (LogDebug),
 	m_Timer (CInterruptSystem::Get ()),
 	m_I2CMaster (I2C_MASTER_DEVICE, FALSE, I2C_MASTER_CONFIG),
 	m_GPIOManager (CInterruptSystem::Get ()),
@@ -70,6 +70,7 @@ CKernel::CKernel (void)
 	m_EMMC (CInterruptSystem::Get (), &m_Timer, &m_ActLED),
 	m_pHardwareConfig (0),
 	m_pFTPConfig (0),
+	m_pLogDevice (0),
 	m_pNetTask (0),
 	m_pEncoder (0),
 	m_pInputTest (0),
@@ -295,6 +296,17 @@ void CKernel::LoadConfiguration (void)
 	// the boot process is documented in the log file
 	// (the log of the previous session is deleted at a cold start)
 	CNetLog::Reset ();
+
+	// Circle's logger (and the Plan 9 print() of the WLAN driver, which reports
+	// e.g. "no response to sdio access" or assertion failures) is written to
+	// SD:/system.log as well. The logger level is LogDebug (see constructor),
+	// so these details are not lost.
+	m_pLogDevice = new CNetLogDevice ();
+	if (m_pLogDevice != 0)
+	{
+		m_Logger.SetNewTarget (m_pLogDevice);
+	}
+
 	CNetLog::Write ("BOOT: Dexed816 %s", DEXED816_VERSION);
 	CNetLog::Write ("BOOT: I2C master and SD card mounted (SD:/)");
 
@@ -381,9 +393,7 @@ void CKernel::InitCharacterDisplay (void)
 	m_pLCD->Write ("\x1B[?25l", 6);			// cursor off
 	m_pLCD->Write ("\x1B" "d+", 3);			// auto page mode (see below)
 
-	// Make Circle panic/error messages visible on the display
-	m_Logger.SetNewTarget (m_pLCD);
-
+	// Make Circle panic/error messages visible in the log (see LoadConfiguration())
 	m_pStatus = new CStatusDisplay (m_pLCD, nColumns, nRows);
 	if (m_pStatus == 0)
 	{
@@ -501,11 +511,8 @@ void CKernel::InitSSD1306Display (void)
 	// to auto page mode.
 	m_pTerminal->Write ("\x1B" "d+", 3);
 
-	// Make Circle panic/error messages (e.g. failed assertions) visible on the
-	// display instead of hanging silently. SetNewTarget() does not print the
-	// logger banner; the log level is LogWarning (see constructor).
-	m_Logger.SetNewTarget (m_pTerminal);
-
+	// Circle panic/error messages (e.g. failed assertions) go to SD:/system.log
+	// (logger target, see LoadConfiguration())
 	// status display: the logical geometry comes from hardware.ini and is
 	// clamped to the size of the real display terminal
 	unsigned nColumns = m_pTerminal->GetColumns ();

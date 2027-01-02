@@ -21,7 +21,7 @@
 #define _version_h
 
 #define DEXED816_NAME		"Dexed816"
-#define DEXED816_VERSION	"0.5.6"
+#define DEXED816_VERSION	"0.5.7"
 
 // name and version on one line (fits into the 16x2 SSD1306 terminal)
 #define DEXED816_FULL_NAME	DEXED816_NAME " " DEXED816_VERSION
