@@ -21,10 +21,12 @@
 
 #include <circle/string.h>
 #include <circle/timer.h>
+#include <circle/util.h>
 
 // The SSD1306 is connected via a 100 kHz I2C bus, a full screen update takes
-// about 50 ms. The screen is therefore updated at most every 100 ms.
-static const unsigned RefreshMillis = 100;
+// about 50 ms (busy waiting in CI2CMaster). The screen is therefore updated at
+// most every 200 ms, and only if the text has changed.
+static const unsigned RefreshMillis = 200;
 
 // Time, after which the second line changes to the other page
 static const unsigned PageMillis = 1500;
@@ -54,9 +56,9 @@ static const char *ShortcutName (TInputEvent Event)
 {
 	switch (Event)
 	{
-	case TInputEvent::ShortcutLeft:		return "LEFT";
-	case TInputEvent::ShortcutRight:	return "RIGHT";
-	default:				return "---";
+	case TInputEvent::ShortcutLeft:		return "L";
+	case TInputEvent::ShortcutRight:	return "R";
+	default:				return "-";
 	}
 }
 
@@ -70,6 +72,8 @@ CInputTestDisplay::CInputTestDisplay (CStatusDisplay *pStatus)
 	m_nStartTicks (CTimer::GetClockTicks ()),
 	m_nLastRefreshTicks (0)
 {
+	m_LastLine1[0] = '\0';
+	m_LastLine2[0] = '\0';
 }
 
 void CInputTestDisplay::OnInputEvent (TInputEvent Event)
@@ -128,8 +132,6 @@ void CInputTestDisplay::Refresh (void)
 		return;
 	}
 
-	m_nLastRefreshTicks = nTicks;
-
 	const char *pDirection = "---";
 	switch (m_LastRotation)
 	{
@@ -158,6 +160,21 @@ void CInputTestDisplay::Refresh (void)
 	{
 		Line2.Format ("RAW %s", RawName (m_LastRaw));
 	}
+
+	// do not write to the display, if nothing has changed
+	if (   strcmp ((const char *) Line1, m_LastLine1) == 0
+	    && strcmp ((const char *) Line2, m_LastLine2) == 0)
+	{
+		return;
+	}
+
+	m_nLastRefreshTicks = nTicks;
+
+	strncpy (m_LastLine1, (const char *) Line1, sizeof m_LastLine1 - 1);
+	m_LastLine1[sizeof m_LastLine1 - 1] = '\0';
+
+	strncpy (m_LastLine2, (const char *) Line2, sizeof m_LastLine2 - 1);
+	m_LastLine2[sizeof m_LastLine2 - 1] = '\0';
 
 	m_pStatus->Show ((const char *) Line1, (const char *) Line2);
 }

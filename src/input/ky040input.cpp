@@ -237,13 +237,10 @@ void CKY040Input::Process (void)
 	s8 nStep;
 	while (m_StepQueue.Pop (nStep))
 	{
-		// a direction change discards an incomplete step
-		if (   (nStep > 0 && m_nStepCounter < 0)
-		    || (nStep < 0 && m_nStepCounter > 0))
-		{
-			m_nStepCounter = 0;
-		}
-
+		// The signed steps are simply summed up: the contact bouncing of the
+		// KY-040 produces short sequences of +/-1, which cancel out by
+		// themselves. (Resetting the counter on a direction change would let
+		// the bounce prevent nearly every step - the encoder would feel dead.)
 		m_nStepCounter += nStep;
 
 		if (m_nStepCounter >= (s32) m_nDetents)

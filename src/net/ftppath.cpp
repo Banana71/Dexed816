@@ -25,21 +25,13 @@
 static const char *const ProtectedNames[] =
 {
 	"wpa_supplicant.conf",		// WLAN passphrase
-	"ftp.ini",			// FTP credentials (separate secret file)
+	"ftp.ini",			// FTP credentials
 	"dexed816.ini",			// legacy name of the FTP credentials file
 	"minidexed.ini",		// legacy name, may still contain credentials
 };
 
-// hardware.ini contains the FTP credentials only, if no separate ftp.ini provides them
-static boolean s_bHardwareProtected = TRUE;
-
 // Suffix of temporary files, which are created while a file is uploaded
 static const char UploadTempSuffix[] = ".dxpart";
-
-void CFTPPath::SetHardwareProtected (boolean bProtected)
-{
-	s_bHardwareProtected = bProtected;
-}
 
 boolean CFTPPath::Normalize (const CString &rCurrent, const char *pInput,
 			     char *pOut, size_t nOutSize)
@@ -213,14 +205,6 @@ boolean CFTPPath::IsProtected (const char *pFTPPath)
 		{
 			return TRUE;
 		}
-	}
-
-	// hardware.ini is only protected, if it contains the FTP credentials
-	// (no separate ftp.ini with credentials)
-	if (   s_bHardwareProtected
-	    && strcasecmp (pName, "hardware.ini") == 0)
-	{
-		return TRUE;
 	}
 
 	return FALSE;

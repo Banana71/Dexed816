@@ -21,15 +21,12 @@
 
 #include <circle/util.h>
 
-const char *const CFtpConfig::ConfigFile	 = "SD:/ftp.ini";
-const char *const CFtpConfig::CredentialsFile	 = "SD:/hardware.ini";
+const char *const CFtpConfig::ConfigFile = "SD:/ftp.ini";
 
 CFtpConfig::CFtpConfig (FATFS *pFileSystem)
 :	m_Properties (ConfigFile, pFileSystem),
-	m_HardwareProperties (CredentialsFile, pFileSystem),
 	m_bFTPEnabled (FALSE),
 	m_bMDNSEnabled (FALSE),
-	m_bCredentialsFromHardware (FALSE),
 	m_FTPUsername (""),
 	m_FTPPassword ("")
 {
@@ -37,36 +34,19 @@ CFtpConfig::CFtpConfig (FATFS *pFileSystem)
 
 boolean CFtpConfig::Load (void)
 {
-	boolean bLoaded = m_Properties.Load ();
-
-	if (bLoaded)
+	if (!m_Properties.Load ())
 	{
-		m_bFTPEnabled  = m_Properties.GetNumber ("NetworkFTPEnabled", 0) != 0;
-		m_bMDNSEnabled = m_Properties.GetNumber ("NetworkMDNSEnabled", 0) != 0;
-
-		// credentials are only kept in memory
-		m_FTPUsername = m_Properties.GetString ("FTPUsername", "");
-		m_FTPPassword = m_Properties.GetString ("FTPPassword", "");
+		return FALSE;		// keep the defaults (FTP disabled)
 	}
 
-	// Deprecated fallback for the credentials: SD:/hardware.ini. It is only
-	// used, if SD:/ftp.ini does not provide both values. hardware.ini is then
-	// protected against FTP downloads (see kernel.cpp).
-	if (!HasCredentials () && m_HardwareProperties.Load ())
-	{
-		const char *pUser = m_HardwareProperties.GetString ("FTPUsername", "");
-		const char *pPass = m_HardwareProperties.GetString ("FTPPassword", "");
+	m_bFTPEnabled  = m_Properties.GetNumber ("NetworkFTPEnabled", 0) != 0;
+	m_bMDNSEnabled = m_Properties.GetNumber ("NetworkMDNSEnabled", 0) != 0;
 
-		if (   pUser != 0 && pPass != 0
-		    && strlen (pUser) > 0 && strlen (pPass) > 0)
-		{
-			m_FTPUsername = pUser;
-			m_FTPPassword = pPass;
-			m_bCredentialsFromHardware = TRUE;
-		}
-	}
+	// credentials are only kept in memory
+	m_FTPUsername = m_Properties.GetString ("FTPUsername", "");
+	m_FTPPassword = m_Properties.GetString ("FTPPassword", "");
 
-	return bLoaded;
+	return TRUE;
 }
 
 boolean CFtpConfig::HasCredentials (void) const

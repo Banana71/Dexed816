@@ -111,12 +111,6 @@ boolean CNetworkTask::StartFTPServer (const char *pIPAddress)
 
 	const char *pUsername = m_pFTPConfig->GetFTPUsername ();
 
-	if (m_pFTPConfig->IsCredentialsFromHardware ())
-	{
-		// deprecated: the credentials should be stored in SD:/ftp.ini
-		CNetLog::Write ("CFG: FTP credentials from hardware.ini (use ftp.ini)");
-	}
-
 	m_pFTPServer = new CFTPServer (pUsername, m_pFTPConfig->GetFTPPassword ());
 	if (m_pFTPServer == 0 || !m_pFTPServer->Initialize ())
 	{

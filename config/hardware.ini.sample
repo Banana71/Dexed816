@@ -108,12 +108,10 @@ NetworkDNSServer=0
 NetworkDebug=0
 
 # ---------------------------------------------------------------------------
-# Deprecated: FTP credentials
+# FTP
 # ---------------------------------------------------------------------------
 #
-# Put FTPUsername and FTPPassword into "ftp.ini" (see ftp.ini.sample).
-# Only if ftp.ini does not provide both values, the credentials in this file
-# are used. hardware.ini is protected against FTP downloads in that case.
+# FTP settings and credentials are NOT stored in this file. They are read from
+# SD:/ftp.ini only (see ftp.ini.sample). If ftp.ini is missing, the FTP server
+# stays off.
 #
-# FTPUsername=your-ftp-user
-# FTPPassword=your-secret-password

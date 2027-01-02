@@ -47,6 +47,7 @@
 #include "config/ftpconfig.h"
 #include "input/ky040input.h"
 #include "input/inputtask.h"
+#include "input/inputmonitor.h"
 #include "inputtest.h"
 #include "net/nettask.h"
 
@@ -119,6 +120,7 @@ private:
 	CNetworkTask	       *m_pNetTask;		// brings up WLAN/DHCP/FTP after the audio start
 	CKY040Input	       *m_pEncoder;		// generic rotary encoder input
 	CInputTestDisplay      *m_pInputTest;		// input test screen (this phase)
+	CInputMonitor	       *m_pInputMonitor;	// logs the events, forwards to the screen
 	CInputTask	       *m_pInputTask;		// samples the input every 5 ms
 };
 

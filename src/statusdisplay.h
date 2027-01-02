@@ -29,8 +29,15 @@
 ///
 /// The geometry (columns and rows) comes from the hardware configuration
 /// (hardware.ini) and is clamped to the size of the real display terminal.
+/// The complete frame is written with ONE terminal Write(), which results in
+/// one single I2C transfer. A screen clear would produce a second (black)
+/// frame and visible flickering, so the previous content is overwritten.
 class CStatusDisplay
 {
+public:
+	/// \return Maximum number of usable columns
+	static const unsigned MaxColumns = 40;
+
 public:
 	/// \param pTerminal Terminal device on the SSD1306 (already initialised)
 	/// \param nColumns Characters per line (LCDColumns, clamped to the display)
@@ -39,19 +46,22 @@ public:
 			unsigned nColumns = 16, unsigned nRows = 2);
 
 	/// \return Usable characters per line
+	/// \note One column is left free at the right border: writing the last
+	///	   column would make the terminal auto-wrap (and scroll the screen).
 	unsigned GetColumns (void) const	{ return m_nColumns; }
 	/// \return Usable text rows
 	unsigned GetRows (void) const		{ return m_nRows; }
 
-	/// \brief Clear the display and show two lines of text
+	/// \brief Overwrite the display with two lines of text
 	/// \param pLine1 Text for line 1 (NULL for an empty line)
 	/// \param pLine2 Text for line 2 (NULL for an empty line)
-	/// \note Text longer than GetColumns() characters is truncated. Line 2 is
-	///	   only shown, if the display has at least two rows.
+	/// \note Text longer than GetColumns() characters is truncated, shorter
+	///	   text is padded with spaces. Line 2 is only shown, if the display
+	///	   has at least two rows.
 	void Show (const char *pLine1, const char *pLine2);
 
 private:
-	void WriteLine (const char *pText);
+	size_t AppendLine (char *pBuffer, const char *pText);
 
 private:
 	CTerminalDevice *m_pTerminal;

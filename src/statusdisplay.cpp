@@ -27,6 +27,22 @@ CStatusDisplay::CStatusDisplay (CTerminalDevice *pTerminal,
 	m_nColumns (nColumns),
 	m_nRows (nRows)
 {
+	if (m_nColumns > MaxColumns)
+	{
+		m_nColumns = MaxColumns;
+	}
+
+	// One column stays free at the right border: writing the last column of a
+	// line makes the terminal auto-wrap, and on the last row it would scroll.
+	if (m_nColumns > 1)
+	{
+		m_nColumns--;
+	}
+
+	if (m_nRows == 0)
+	{
+		m_nRows = 1;
+	}
 }
 
 void CStatusDisplay::Show (const char *pLine1, const char *pLine2)
@@ -36,36 +52,56 @@ void CStatusDisplay::Show (const char *pLine1, const char *pLine2)
 		return;
 	}
 
-	m_Mutex.Acquire ();
+	// cursor home, line 1, cursor to row 2, line 2 - all in ONE Write() call,
+	// which results in one single I2C transfer (no cleared frame in between,
+	// so the display does not flicker)
+	char Buffer[2 * MaxColumns + 16];
+	size_t nLength = 0;
 
-	m_pTerminal->Write ("\x1B[H\x1B[J", 6);		// cursor home and clear screen
+	Buffer[nLength++] = '\x1B';
+	Buffer[nLength++] = '[';
+	Buffer[nLength++] = 'H';
 
-	WriteLine (pLine1);
+	nLength += AppendLine (Buffer + nLength, pLine1);
 
 	if (m_nRows >= 2)
 	{
-		m_pTerminal->Write ("\n", 1);
-		WriteLine (pLine2);
+		Buffer[nLength++] = '\x1B';
+		Buffer[nLength++] = '[';
+		Buffer[nLength++] = '2';
+		Buffer[nLength++] = ';';
+		Buffer[nLength++] = '1';
+		Buffer[nLength++] = 'H';
+
+		nLength += AppendLine (Buffer + nLength, pLine2);
 	}
+
+	m_Mutex.Acquire ();
+
+	m_pTerminal->Write (Buffer, nLength);
 
 	m_Mutex.Release ();
 }
 
-void CStatusDisplay::WriteLine (const char *pText)
+size_t CStatusDisplay::AppendLine (char *pBuffer, const char *pText)
 {
-	if (pText == 0)
+	size_t nLength = 0;
+
+	if (pText != 0)
 	{
-		return;
+		while (nLength < m_nColumns && pText[nLength] != '\0')
+		{
+			pBuffer[nLength] = pText[nLength];
+
+			nLength++;
+		}
 	}
 
-	size_t nLength = strlen (pText);
-	if (nLength > m_nColumns)
+	// pad with spaces, so that shorter text overwrites the previous content
+	while (nLength < m_nColumns)
 	{
-		nLength = m_nColumns;
+		pBuffer[nLength++] = ' ';
 	}
 
-	if (nLength > 0)
-	{
-		m_pTerminal->Write (pText, nLength);
-	}
+	return nLength;
 }

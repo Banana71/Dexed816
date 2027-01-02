@@ -91,7 +91,8 @@ private:
 	void *m_pEventParam;
 
 	// raw rotation steps, filled in the interrupt handler
-	CInputEventQueue<32> m_StepQueue;
+	// (64 entries: the queue has to bridge a display update of ~50 ms)
+	CInputEventQueue<64> m_StepQueue;
 	u8 m_nLastCLK;
 	u8 m_nLastDT;
 	unsigned m_nLostSteps;

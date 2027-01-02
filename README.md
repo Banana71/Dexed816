@@ -5,7 +5,7 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-02** – v0.5.0: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+Stand: **2027-01-02** – v0.5.1: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
 I²C, 440-Hz-Testton über I²S/PCM5102, WLAN, FatFs-SD-Karte und FTP-Server sowie
 (ab v0.5.0) die anwendungsunabhängige Konfiguration (`hardware.ini`, `ftp.ini`),
 Displaygeometrie aus der Konfiguration und der KY-040-Drehgeber mit einer generischen
@@ -149,10 +149,10 @@ Ablauf der Initialisierung (jede Meldung erscheint erst nach dem erfolgreichen S
 ```
 DEXED816 BOOT   /  Circle OK        (Circle initialisiert, I²C + Display arbeiten)
 DEXED816 BOOT   /  I2C OK
-Dexed816 0.5.0  /  SSD1306 READY
-Dexed816 0.5.0  /  I2S START...
-Dexed816 0.5.0  /  I2S ACTIVE
-Dexed816 0.5.0  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
+Dexed816 0.5.1  /  SSD1306 READY
+Dexed816 0.5.1  /  I2S START...
+Dexed816 0.5.1  /  I2S ACTIVE
+Dexed816 0.5.1  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
 ```
 
 Zum Font: `CTerminalDevice` nutzt standardmäßig `Font8x16` – dessen Zeichenzelle ist
@@ -283,7 +283,7 @@ und `config/ftp.ini.sample`.
 | `NetworkHostname` | `hardware.ini` | `dexed816` | Hostname für DHCP |
 | `NetworkIPAddress` / `NetworkSubnetMask` / `NetworkDefaultGateway` / `NetworkDNSServer` | `hardware.ini` | – | nur bei `NetworkDHCP=0` |
 | `NetworkFTPEnabled` | `ftp.ini` | 0 | 1 = FTP-Server starten |
-| `FTPUsername` / `FTPPassword` | `ftp.ini` | – | **beide Pflicht**; fehlt eines → kein FTP-Start (`FTP NO CRED`). Fallback (veraltet): Zugangsdaten in `hardware.ini` (dann ist `hardware.ini` geschützt) |
+| `FTPUsername` / `FTPPassword` | `ftp.ini` | – | **beide Pflicht**; fehlt eines → kein FTP-Start (`FTP NO CRED`). Diese Werte werden **ausschließlich** aus `ftp.ini` gelesen |
 | `NetworkMDNSEnabled` | `ftp.ini` | 0 | 1 = `_ftp._tcp` per `CmDNSPublisher` ankündigen |
 
 **Sicherheit (wichtig):** FTP überträgt Benutzername, Passwort und Daten **unverschlüsselt**.
@@ -295,8 +295,8 @@ Nur für ein vertrauenswürdiges lokales Netz gedacht – **keine Portweiterleit
 - **Geschützte Dateien** (in jedem Verzeichnis, Groß/Kleinschreibung egal): `wpa_supplicant.conf`,
   `ftp.ini` sowie die **alten** Namen `dexed816.ini` und `minidexed.ini` (sie werden nicht mehr
   gelesen, können aber noch Zugangsdaten enthalten) → **kein Download, kein SIZE, kein Umbenennen,
-  kein Löschen, nicht in LIST/NLST**. Upload ist erlaubt (atomar, siehe unten). `hardware.ini` ist
-  nur dann geschützt, wenn die FTP-Zugangsdaten **nicht** in `ftp.ini` stehen (Fallback).
+  kein Löschen, nicht in LIST/NLST**. Upload ist erlaubt (atomar, siehe unten).
+  `hardware.ini` enthält **keine** Zugangsdaten und ist ein normales, frei zugängliches File.
 - **Atomarer Upload:** Daten gehen in `<ziel>.dxpart`, danach `f_sync`/`f_close`, erst dann wird die
   vorhandene Zieldatei gelöscht und die Temp-Datei umbenannt. Bei Abbruch/Fehler bleibt das Original
   unverändert, die `.dxpart`-Datei wird entfernt und nie in Listings gezeigt.
@@ -310,17 +310,15 @@ Nur für ein vertrauenswürdiges lokales Netz gedacht – **keine Portweiterleit
 **`hardware.ini` per FTP kopieren (ab v0.5.0):**
 1. `ftp.ini.sample` auf die SD-Karte kopieren, in `ftp.ini` umbenennen und
    `NetworkFTPEnabled=1`, `FTPUsername` und `FTPPassword` eintragen.
-2. In `hardware.ini` dürfen **keine** FTP-Zugangsdaten stehen (oder auskommentiert bleiben) –
-   sonst steht das Passwort in einer dann frei lesbaren Datei.
-3. Neu starten. Dexed816 liest die Zugangsdaten jetzt aus `ftp.ini`; `hardware.ini` ist damit
-   ein normales Konfigurationsfile: **sichtbar in LIST/NLST, Download (RETR), SIZE, Umbenennen,
-   Löschen und atomarer Upload** sind erlaubt – also mit Total Commander oder FileZilla einfach
-   kopierbar. `ftp.ini` und `wpa_supplicant.conf` bleiben geschützt.
+2. Neu starten. Dexed816 liest die Zugangsdaten ausschließlich aus `ftp.ini`; `hardware.ini`
+   ist ein normales Konfigurationsfile: **sichtbar in LIST/NLST, Download (RETR), SIZE,
+   Umbenennen, Löschen und atomarer Upload** sind erlaubt – also mit Total Commander oder
+   FileZilla einfach kopierbar. `ftp.ini` und `wpa_supplicant.conf` bleiben geschützt.
+3. In `hardware.ini` stehen **keine** FTP-Zugangsdaten (dort werden sie auch nicht gelesen).
 
 Hinweis: Die Schutz-Entscheidung fällt **beim Start**. Lädt man `ftp.ini` erst während einer
-FTP-Sitzung hoch, wird `hardware.ini` erst nach dem nächsten Neustart frei.
-Ohne `ftp.ini` (oder ohne Zugangsdaten darin) bleibt alles wie bisher: Zugangsdaten aus
-`hardware.ini`, `hardware.ini` geschützt.
+FTP-Sitzung hoch, bleibt der FTP-Server bis zum nächsten Neustart aus.
+Fehlt `ftp.ini`, bleibt der FTP-Server aus (`FTP OFF`) – es gibt keinen Ersatzpfad.
 
 **Warum nicht in `wpa_supplicant.conf`?** Das wurde geprüft und ist **nicht** möglich:
 Circle baut wpa_supplicant ohne `WPA_IGNORE_CONFIG_ERRORS` (`wpa_supplicant/Makefile.circle`).
@@ -347,12 +345,24 @@ Eingabetest-Anzeige (siehe dort).
 - FTP ist unverschlüsselt (siehe oben) und auf einen Client begrenzt.
 - mDNS ist optional und standardmäßig aus.
 
-**Diagnose (ab v0.4.1, Logdatei ab v0.5.0 `system.log`):**
-- `SD:/system.log` – wird bei Bedarf geschrieben: Audio-Stall-Ereignisse immer
-  (`AUDIO STALL: <n> of 48000 frames in queue`), korrigierte Konfigurationswerte
-  (`CFG: corrected values: …`), Netzwerkzustände (`NET: …`) sowie der komplette
-  FTP-Dialog nur mit `NetworkDebug=1` (`<` = Kommando vom Client, `>` = Antwort;
-  `PASS` wird maskiert).
+**Diagnose (ab v0.4.1, Logdatei ab v0.5.0 `system.log`, erweitert in v0.5.1):**
+- `SD:/system.log` – wird bei Bedarf geschrieben:
+  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.1`, `BOOT: I2C master and SD card
+    mounted (SD:/)`, `CFG: hardware.ini loaded` / `… missing, using the defaults`,
+    `CFG: ftp.ini loaded` / `… missing, FTP disabled`, `BOOT: display 128x32 @ 0x3c rot 0,
+    terminal 16x2, text 15x2`, `BOOT: I2S started (48000 Hz, queue 1000 ms, chunk 7680)`,
+    `INPUT: encoder CLK=10 DT=9 SW=11 detents=4 dbl=220 ms long=280 ms`,
+    `BOOT: network task started (wlan)`, `BOOT: ready, audio running`.
+  - **Eingabe-Ereignisse** (ab v0.5.1): Gesten und Shortcuts sofort (`INPUT: CLICK`,
+    `INPUT: DOUBLE`, `INPUT: LONG`, `INPUT: SHORT-L`, `INPUT: SHORT-R`, `INPUT: PRESS`,
+    `INPUT: RELEASE`), Drehungen als Summenzeile pro Sekunde
+    (`INPUT: rot L=<n> R=<n> lost=<n>`). `lost` zählt Schritte, die nicht mehr in den
+    64er-Puffer passten.
+  - **Netzwerkzustände** (`NET: …`), **korrigierte Konfigurationswerte**
+    (`CFG: corrected values: …`).
+  - **Audio-Stall-Ereignisse** immer (`AUDIO STALL: <n> of 48000 frames in queue`).
+  - Der komplette FTP-Dialog nur mit `NetworkDebug=1` (`<` = Kommando vom Client,
+    `>` = Antwort; `PASS` wird maskiert).
 - Ein `AUDIO STALL`-Eintrag bedeutet: die Sound-Queue lief leer (Software-Störung,
   z. B. ein Task hat zu lange blockiert). **Kein** Eintrag trotz Knacksen deutet auf
   Datenkorruption oder ein elektrisches Problem hin (z. B. WLAN-Stromspitzen auf der
@@ -421,7 +431,9 @@ Phase nicht eingeführt).
 | `NetworkHostname` | `dexed816` | Hostname für DHCP/mDNS |
 | `NetworkIPAddress` / `NetworkSubnetMask` / `NetworkDefaultGateway` / `NetworkDNSServer` | (0) | nur bei `NetworkDHCP=0` |
 | `NetworkDebug` | 0 | 1 = ausführliches FTP-Log in `SD:/system.log` |
-| `FTPUsername` / `FTPPassword` | (leer) | **veraltet** – nur Fallback, wenn `ftp.ini` keine Zugangsdaten liefert; dann ist `hardware.ini` geschützt |
+
+FTP-Zugangsdaten stehen **ausschließlich** in `ftp.ini` – in `hardware.ini` werden sie nicht
+gelesen (und sollen dort auch nicht stehen).
 
 Die `ButtonAction*`-Namen werden gelesen und gespeichert; die generische Eingabeschicht
 meldet unabhängig davon **alle** Gesten. Welche Bedeutung ein Ereignis hat, legt später
@@ -509,8 +521,10 @@ GPIO-Interrupt (CLK/DT)  →  Quadraturtabelle  →  Ringpuffer (sperrfrei)
 | `half` | 2 | 2 |
 | `quarter` | 1 | 4 |
 
-Der Akkumulator behält Reste (kein Verlust bei `half`/`quarter`); ein Richtungswechsel
-verwirft einen unvollständigen Schritt.
+Der Akkumulator behält Reste (kein Verlust bei `half`/`quarter`) und summiert die Schritte
+vorzeichenrichtig: das Kontaktprellen des KY-040 hebt sich dabei selbst auf (ab v0.5.1;
+bis v0.5.0 setzte ein Richtungswechsel den Zähler auf 0 und verschluckte damit fast jede
+Rastung). Der Ringpuffer zwischen Interrupt und Task fasst 64 Schritte.
 
 **Tastergesten** (Zeiten aus `hardware.ini`): `Press`/`Release` werden nach 20 ms
 Entprellung gemeldet. `Click` entsteht erst, wenn die Taste losgelassen wurde **und** das
@@ -551,13 +565,25 @@ dann nach `SD:/system.log`). Sie ist nur ein Empfänger der Ereignisse und enth�
 Hardware-Zugriffe:
 
 ```
-ROT RIGHT  42        Zeile 1: letzte Drehrichtung, Drehzähler
+ROT RIGHT 42         Zeile 1: letzte Drehrichtung, Drehzähler
 RAW RELEASE          Zeile 2 (Seite A, 1,5 s): letztes rohes Tasterereignis
-G:DBL S:LEFT         Zeile 2 (Seite B, 1,5 s): letzte Geste, letzter Shortcut
+G:DBL S:L            Zeile 2 (Seite B, 1,5 s): letzte Geste, letzter Shortcut (L/R/-)
 ```
 
-Die Anzeige wird höchstens alle 100 ms neu geschrieben (I²C, 100 kHz: ein Vollbild
-dauert ca. 50 ms) – schnelles Drehen erhöht also nicht die I²C-Last.
+Die Anzeige wird höchstens alle 200 ms neu geschrieben (I²C, 100 kHz: ein Vollbild dauert
+ca. 50 ms) und nur dann, wenn sich der Text geändert hat. Der komplette Frame geht in
+**einem** Terminal-`Write()` raus (Cursor Home, Zeile 1, `ESC[2;1H`, Zeile 2) – also ein
+einziger I²C-Transfer ohne zwischenzeitliches Leerbild. Ein `Clear` (wie bis v0.5.0) hätte
+ein schwarzes Zwischenbild erzeugt und sichtbar geflackert (ca. 6 Hz).
+Die letzte Spalte bleibt frei: würde die 16. Spalte geschrieben, würde das Terminal
+automatisch umbrechen und in der letzten Zeile scrollen.
+
+**Abweichung zu v0.5.0 (Trägheit):** Der Quadraturzähler wurde bei einem Richtungswechsel
+komplett auf 0 gesetzt. Das Kontaktprellen des KY-040 erzeugt aber genau solche kurzen
++1/−1-Folgen, so dass fast jede Rastung verworfen wurde (fühlte sich wie ~2 Schritte/s an).
+Ab v0.5.1 werden die Schritte nur noch vorzeichenrichtig aufsummiert – das Prellen hebt
+sich von selbst auf (wie in Circles `CKY040` und in DreamDexed), und der Zählpuffer ist
+64 Schritte groß, damit ein Display-Update (~50 ms) keine Schritte verliert.
 
 **Manuelle Prüfung (Pi 3 A+ mit KY-040):**
 
@@ -566,10 +592,11 @@ dauert ca. 50 ms) – schnelles Drehen erhöht also nicht die I²C-Last.
 2. **Drehen**: links/rechts → `ROT LEFT` / `ROT RIGHT`, Zähler läuft mit.
 3. **Auflösung**: `EncoderResolution` auf `half` bzw. `quarter` setzen → 2 bzw. 4
    Ereignisse pro Rastung.
-4. **Schnelldrehen**: 10 s zügig in beide Richtungen → Zähler passt zur Rastungszahl.
+4. **Schnelldrehen**: 10 s zügig in beide Richtungen → Zähler passt zur Rastungszahl;
+   `SD:/system.log` zeigt dazu `INPUT: rot L=… R=… lost=0` (keine verlorenen Schritte).
 5. **Taster**: kurz → `RAW PRESS`/`RAW RELEASE`, danach `G:CLICK`; zweimal kurz →
    `G:DBL` (kein `CLICK` davor); ≥ 280 ms halten → `G:LONG`, Loslassen ohne `CLICK`.
-6. **Shortcut**: Taste halten und drehen → `S:LEFT`/`S:RIGHT`, **kein** `CLICK`/`LONG`;
+6. **Shortcut**: Taste halten und drehen → `S:L`/`S:R`, **kein** `CLICK`/`LONG`;
    mehrfach drehen → jedes Ereignis; loslassen → nur `RELEASE`.
 7. **Display**: `SSD1306LCDHeight=64` → 4 Zeilen; `SSD1306LCDRotate=180` → gedreht;
    `SSD1306LCDWidth=64`, `SSD1306LCDHeight=48`, `SSD1306LCDMirror=1` → Anzeige startet
@@ -581,7 +608,7 @@ dauert ca. 50 ms) – schnelles Drehen erhöht also nicht die I²C-Last.
 
 ## Nächste Schritte (noch offen)
 
-- Image v0.5.0 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
+- Image v0.5.1 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
   Encoder-Test auf dem Pi 3 A+ durchführen (siehe „Eingabetest-Anzeige und Testanleitung")
 - Danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`) – die Anwendung darf dann
   die generischen `TInputEvent`-Ereignisse für ihre Menüs auswerten

@@ -59,6 +59,9 @@ private:
 
 	unsigned m_nStartTicks;
 	unsigned m_nLastRefreshTicks;
+
+	char m_LastLine1[24];		///< last text written to the display
+	char m_LastLine2[24];
 };
 
 #endif

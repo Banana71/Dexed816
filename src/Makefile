@@ -20,7 +20,7 @@ CIRCLEHOME = ../third_party/Circle
 
 OBJS	= main.o kernel.o oscillator.o statusdisplay.o inputtest.o \
 	  config/hardwareconfig.o config/ftpconfig.o \
-	  input/ky040input.o input/inputtask.o \
+	  input/ky040input.o input/inputtask.o input/inputmonitor.o \
 	  net/netmanager.o net/nettask.o \
 	  net/ftpserver.o net/ftpworker.o net/ftppath.o net/netlog.o
 

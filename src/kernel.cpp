@@ -26,7 +26,6 @@
 #include <circle/timer.h>
 #include <circle/util.h>
 #include "net/netlog.h"
-#include "net/ftppath.h"
 #include "version.h"
 
 //
@@ -71,6 +70,7 @@ CKernel::CKernel (void)
 	m_pNetTask (0),
 	m_pEncoder (0),
 	m_pInputTest (0),
+	m_pInputMonitor (0),
 	m_pInputTask (0)
 {
 	m_ActLED.Blink (5);		// show we are alive
@@ -166,6 +166,9 @@ TShutdownMode CKernel::Run (void)
 	CTimer::SimpleMsDelay (500);
 	WriteStatus (DEXED816_FULL_NAME, "440Hz TEST");
 
+	CNetLog::Write ("BOOT: I2S started (%u Hz, queue %u ms, chunk %u)",
+			SAMPLE_RATE, QUEUE_SIZE_MSECS, CHUNK_SIZE);
+
 	// --- Step 5: rotary encoder and generic input layer (if configured) ---
 	// The audio is running already. The input task only samples the GPIO
 	// pins and never blocks the audio path.
@@ -195,7 +198,12 @@ TShutdownMode CKernel::Run (void)
 
 		m_pNetTask = new CNetworkTask (m_pHardwareConfig, m_pFTPConfig,
 					       pStatusDisplay);
+
+		CNetLog::Write ("BOOT: network task started (%s)",
+				m_pHardwareConfig->GetNetworkType ());
 	}
+
+	CNetLog::Write ("BOOT: ready, audio running");
 
 	// --- main loop: keep the sound queue filled, blink the Act LED ---
 	unsigned nTick = 0;
@@ -262,28 +270,46 @@ void CKernel::LoadConfiguration (void)
 
 	// --- SD:/hardware.ini (display, encoder, buttons, network basics) ---
 	m_pHardwareConfig = new CHardwareConfig (&m_FileSystem);
+	boolean bHardwareINI = FALSE;
 	if (m_pHardwareConfig != 0)
 	{
-		if (!m_pHardwareConfig->Load ())
-		{
-			// no hardware.ini: keep the defaults (network and encoder off)
-		}
+		bHardwareINI = m_pHardwareConfig->Load ();
 	}
 
 	// --- SD:/ftp.ini (FTP server, credentials) ---
 	m_pFTPConfig = new CFtpConfig (&m_FileSystem);
+	boolean bFTPINI = FALSE;
 	if (m_pFTPConfig != 0)
 	{
-		if (!m_pFTPConfig->Load ())
-		{
-			// no ftp.ini: FTP stays disabled
-		}
+		bFTPINI = m_pFTPConfig->Load ();
 	}
 
 	// --- diagnostic log (SD:/system.log) ---
 	CNetLog::Initialize (&m_FileSystem,
 			     m_pHardwareConfig != 0
 			     && m_pHardwareConfig->IsDebugEnabled ());
+
+	// the boot process is documented in the log file
+	CNetLog::Write ("BOOT: Dexed816 %s", DEXED816_VERSION);
+	CNetLog::Write ("BOOT: I2C master and SD card mounted (SD:/)");
+
+	if (bHardwareINI)
+	{
+		CNetLog::Write ("CFG: hardware.ini loaded");
+	}
+	else
+	{
+		CNetLog::Write ("CFG: hardware.ini missing, using the defaults");
+	}
+
+	if (bFTPINI)
+	{
+		CNetLog::Write ("CFG: ftp.ini loaded");
+	}
+	else
+	{
+		CNetLog::Write ("CFG: ftp.ini missing, FTP disabled");
+	}
 
 	if (m_pHardwareConfig != 0)
 	{
@@ -293,15 +319,6 @@ void CKernel::LoadConfiguration (void)
 			CNetLog::Write ("CFG: corrected values: %s", pAdjustments);
 		}
 	}
-
-	// hardware.ini only has to be protected against FTP downloads, if it
-	// carries the FTP credentials itself (no separate ftp.ini with credentials)
-	boolean bCredentialsFromFTP =
-		   m_pFTPConfig != 0
-		&& m_pFTPConfig->HasCredentials ()
-		&& !m_pFTPConfig->IsCredentialsFromHardware ();
-
-	CFTPPath::SetHardwareProtected (!bCredentialsFromFTP);
 }
 
 void CKernel::InitDisplay (void)
@@ -380,6 +397,11 @@ void CKernel::InitDisplay (void)
 	{
 		ErrorBlink (ERROR_TERMINAL_INIT);
 	}
+
+	CNetLog::Write ("BOOT: display %ux%u @ 0x%x rot %u, terminal %ux%u, text %ux%u",
+			nWidth, nHeight, (unsigned) uchAddress, nRotation,
+			m_pTerminal->GetColumns (), m_pTerminal->GetRows (),
+			m_pStatus->GetColumns (), m_pStatus->GetRows ());
 }
 
 void CKernel::StartInput (void)
@@ -401,6 +423,14 @@ void CKernel::StartInput (void)
 		FatalError ("ENCODER FAIL", ERROR_ENCODER_INIT);
 	}
 
+	CNetLog::Write ("INPUT: encoder CLK=%u DT=%u SW=%u detents=%u dbl=%u ms long=%u ms",
+			m_pHardwareConfig->GetEncoderPinClock (),
+			m_pHardwareConfig->GetEncoderPinData (),
+			m_pHardwareConfig->GetButtonPinShortcut (),
+			m_pHardwareConfig->GetEncoderDetents (),
+			m_pHardwareConfig->GetDoubleClickTimeout (),
+			m_pHardwareConfig->GetLongPressTimeout ());
+
 	// The input test screen takes over the display in this phase. It is only
 	// one receiver of the generic input events.
 	m_pInputTest = new CInputTestDisplay (m_pStatus);
@@ -409,7 +439,16 @@ void CKernel::StartInput (void)
 		FatalError ("INPUT TEST FAIL", ERROR_ENCODER_INIT);
 	}
 
-	m_pInputTask = new CInputTask (m_pEncoder, m_pInputTest);
+	// the monitor logs the input events to SD:/system.log and forwards them
+	m_pInputMonitor = new CInputMonitor (m_pInputTest, m_pEncoder);
+	if (m_pInputMonitor == 0)
+	{
+		FatalError ("INPUT MONITOR FAIL", ERROR_ENCODER_INIT);
+	}
+
+	m_pInputTask = new CInputTask (m_pEncoder, m_pInputMonitor);
+
+	CNetLog::Write ("BOOT: input task started (5 ms), input test screen active");
 }
 
 void CKernel::WriteStatus (const char *pLine1, const char *pLine2)

@@ -29,15 +29,13 @@
 /// \brief FTP server settings from the user maintained file SD:/ftp.ini
 ///
 /// The file contains FTP settings only (server on/off, mDNS announcement and
-/// the login credentials). It is only read, never written back.
-/// If SD:/ftp.ini does not provide both credentials, the (deprecated)
-/// credential entries in SD:/hardware.ini are used instead. In that case
-/// hardware.ini must be protected against FTP downloads (see kernel.cpp).
+/// the login credentials). It is the ONLY place for the FTP credentials: they
+/// are not read from any other file. It is only read, never written back.
+/// If the file is missing, the FTP server stays off.
 class CFtpConfig
 {
 public:
 	static const char *const ConfigFile;		///< "SD:/ftp.ini"
-	static const char *const CredentialsFile;	///< "SD:/hardware.ini"
 
 public:
 	/// \param pFileSystem Mounted FatFs file system (volume "SD")
@@ -60,16 +58,11 @@ public:
 	/// \return Are user name and password both not empty?
 	boolean HasCredentials (void) const;
 
-	/// \return Were the credentials read from SD:/hardware.ini?
-	boolean IsCredentialsFromHardware (void) const { return m_bCredentialsFromHardware; }
-
 private:
 	CPropertiesFatFsFile m_Properties;
-	CPropertiesFatFsFile m_HardwareProperties;	// fallback for the credentials only
 
 	boolean m_bFTPEnabled;
 	boolean m_bMDNSEnabled;
-	boolean m_bCredentialsFromHardware;
 
 	CString m_FTPUsername;
 	CString m_FTPPassword;
