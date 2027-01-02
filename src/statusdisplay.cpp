@@ -32,11 +32,9 @@ CStatusDisplay::CStatusDisplay (CTerminalDevice *pTerminal,
 		m_nColumns = MaxColumns;
 	}
 
-	// One column stays free at the right border: writing the last column of a
-	// line makes the terminal auto-wrap, and on the last row it would scroll.
-	if (m_nColumns > 1)
+	if (m_nColumns < 4)
 	{
-		m_nColumns--;
+		m_nColumns = 4;		// a minimum of 4 characters stays usable
 	}
 
 	if (m_nRows == 0)
@@ -54,7 +52,9 @@ void CStatusDisplay::Show (const char *pLine1, const char *pLine2)
 
 	// cursor home, line 1, cursor to row 2, line 2 - all in ONE Write() call,
 	// which results in one single I2C transfer (no cleared frame in between,
-	// so the display does not flicker)
+	// so the display does not flicker). The kernel switches the terminal into
+	// auto page mode, so writing the last column of a line does not scroll
+	// the screen - all columns of the display can be used.
 	char Buffer[2 * MaxColumns + 16];
 	size_t nLength = 0;
 

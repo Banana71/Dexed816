@@ -5,7 +5,7 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-02** – v0.5.2: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+Stand: **2027-01-02** – v0.5.3: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
 I²C, 440-Hz-Testton über I²S/PCM5102, WLAN, FatFs-SD-Karte und FTP-Server sowie
 (ab v0.5.0) die anwendungsunabhängige Konfiguration (`hardware.ini`, `ftp.ini`),
 Displaygeometrie aus der Konfiguration und der KY-040-Drehgeber mit einer generischen
@@ -149,10 +149,10 @@ Ablauf der Initialisierung (jede Meldung erscheint erst nach dem erfolgreichen S
 ```
 DEXED816 BOOT   /  Circle OK        (Circle initialisiert, I²C + Display arbeiten)
 DEXED816 BOOT   /  I2C OK
-Dexed816 0.5.2  /  SSD1306 READY
-Dexed816 0.5.2  /  I2S START...
-Dexed816 0.5.2  /  I2S ACTIVE
-Dexed816 0.5.2  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
+Dexed816 0.5.3  /  SSD1306 READY
+Dexed816 0.5.3  /  I2S START...
+Dexed816 0.5.3  /  I2S ACTIVE
+Dexed816 0.5.3  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
 ```
 
 Zum Font: `CTerminalDevice` nutzt standardmäßig `Font8x16` – dessen Zeichenzelle ist
@@ -348,10 +348,10 @@ Eingabetest-Anzeige (siehe dort).
 **Diagnose (ab v0.4.1, Logdatei ab v0.5.0 `system.log`, erweitert in v0.5.1/0.5.2):**
 - `SD:/system.log` – wird bei jedem **Kaltstart gelöscht** (ab v0.5.2) und neu geschrieben,
   enthält also nur die aktuelle Sitzung:
-  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.2`, `BOOT: I2C master and SD card
+  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.3`, `BOOT: I2C master and SD card
     mounted (SD:/)`, `CFG: hardware.ini loaded` / `… missing, using the defaults`,
     `CFG: ftp.ini loaded` / `… missing, FTP disabled`, `BOOT: display 128x32 @ 0x3c rot 0,
-    400000 Hz, terminal 16x2, text 15x2`,
+    400000 Hz, terminal 16x2, text 16x2`,
     `BOOT: I2S started (48000 Hz, queue 1000 ms, chunk 7680)`,
     `INPUT: encoder CLK=10 DT=9 SW=11 detents=4 dbl=220 ms long=280 ms`,
     `BOOT: network task started (wlan)`, `BOOT: ready, audio running`.
@@ -574,9 +574,9 @@ dann nach `SD:/system.log`). Sie ist nur ein Empfänger der Ereignisse und enth�
 Hardware-Zugriffe:
 
 ```
-ROT RIGHT 42         Zeile 1: letzte Drehrichtung, Drehzähler
-RAW RELEASE          Zeile 2 (Seite A, 1,5 s): letztes rohes Tasterereignis
-G:DBL S:L            Zeile 2 (Seite B, 1,5 s): letzte Geste, letzter Shortcut (L/R/-)
+ROT RIGHT 42        Zeile 1: letzte Drehrichtung, Drehzähler
+RAW RELEASE         Zeile 2 (Seite A, 1,5 s): letztes rohes Tasterereignis
+G:DBL S:LEFT         Zeile 2 (Seite B, 1,5 s): letzte Geste, letzter Shortcut
 ```
 
 Die Anzeige wird nur dann neu geschrieben, wenn sich der Text geändert hat, und höchstens
@@ -584,8 +584,17 @@ alle **50 ms** (bei 400 kHz I²C, ~12 ms pro Bild) bzw. alle 200 ms (bei 100 kHz
 Der komplette Frame geht in **einem** Terminal-`Write()` raus (Cursor Home, Zeile 1,
 `ESC[2;1H`, Zeile 2) – also ein einziger I²C-Transfer ohne zwischenzeitliches Leerbild.
 Ein `Clear` (wie bis v0.5.0) hätte ein schwarzes Zwischenbild erzeugt und sichtbar
-geflackert (ca. 6 Hz). Die letzte Spalte bleibt frei: würde die 16. Spalte geschrieben,
-würde das Terminal automatisch umbrechen und in der letzten Zeile scrollen.
+geflackert (ca. 6 Hz).
+
+**16 Zeichen pro Zeile (ab v0.5.3):** Nach dem Terminal-Init schaltet Dexed816 den
+**Auto-Page-Modus** ein (`ESC d +`). Damit springt der Cursor beim Umbruch an den oberen
+Rand, statt zu scrollen – die 16. Spalte jeder Zeile ist damit nutzbar (bis v0.5.2 blieb
+sie frei, weil ein Vollschreiben der Zeile die erste Zeile weggescrollt hätte).
+Mit `Font8x12` (Zeichenzelle 8 × 15 px) sind auf 128 × 32 genau **16 × 2** Zeichen
+möglich; das ist die kleinste gemeinsame Geometrie mit einem HD44780 (16 × 2).
+DreamDexed kommt mit einem schmaleren Font (6 px) auf 128 × 32 auf 20–21 Zeichen – ein
+entsprechender Fontwechsel wäre später über `CTerminalDevice` (z. B. `Font6x8`)
+möglich, ändert aber die Zeilenhöhe (dann 4 Zeilen).
 
 **Abweichung zu v0.5.0 (Trägheit):** Der Quadraturzähler wurde bei einem Richtungswechsel
 komplett auf 0 gesetzt. Das Kontaktprellen des KY-040 erzeugt aber genau solche kurzen
@@ -605,7 +614,7 @@ sich von selbst auf (wie in Circles `CKY040` und in DreamDexed), und der Zählpu
    `SD:/system.log` zeigt dazu `INPUT: rot L=… R=… lost=0` (keine verlorenen Schritte).
 5. **Taster**: kurz → `RAW PRESS`/`RAW RELEASE`, danach `G:CLICK`; zweimal kurz →
    `G:DBL` (kein `CLICK` davor); ≥ 280 ms halten → `G:LONG`, Loslassen ohne `CLICK`.
-6. **Shortcut**: Taste halten und drehen → `S:L`/`S:R`, **kein** `CLICK`/`LONG`;
+6. **Shortcut**: Taste halten und drehen → `S:LEFT`/`S:RIGHT`, **kein** `CLICK`/`LONG`;
    mehrfach drehen → jedes Ereignis; loslassen → nur `RELEASE`.
 7. **Display**: `SSD1306LCDHeight=64` → 4 Zeilen; `SSD1306LCDRotate=180` → gedreht;
    `SSD1306LCDWidth=64`, `SSD1306LCDHeight=48`, `SSD1306LCDMirror=1` → Anzeige startet
@@ -620,7 +629,7 @@ sich von selbst auf (wie in Circles `CKY040` und in DreamDexed), und der Zählpu
 
 ## Nächste Schritte (noch offen)
 
-- Image v0.5.2 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
+- Image v0.5.3 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
   Encoder-Test auf dem Pi 3 A+ durchführen (siehe „Eingabetest-Anzeige und Testanleitung")
 - Danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`) – die Anwendung darf dann
   die generischen `TInputEvent`-Ereignisse für ihre Menüs auswerten

@@ -46,8 +46,8 @@ public:
 			unsigned nColumns = 16, unsigned nRows = 2);
 
 	/// \return Usable characters per line
-	/// \note One column is left free at the right border: writing the last
-	///	   column would make the terminal auto-wrap (and scroll the screen).
+	/// \note The terminal runs in auto page mode (see kernel.cpp), so the last
+	///	   column of a line can be used without scrolling the screen.
 	unsigned GetColumns (void) const	{ return m_nColumns; }
 	/// \return Usable text rows
 	unsigned GetRows (void) const		{ return m_nRows; }

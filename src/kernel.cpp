@@ -396,6 +396,12 @@ void CKernel::InitDisplay (void)
 
 	m_pTerminal->Write ("\x1B[?25l", 6);		// cursor off
 
+	// Auto page mode: when the cursor leaves the screen at the bottom, it
+	// jumps to the top instead of scrolling. So the last column of every line
+	// can be written (the terminal wraps there), without scrolling the screen
+	// and moving the first line away.
+	m_pTerminal->Write ("\x1Bd+", 3);
+
 	// Make Circle panic/error messages (e.g. failed assertions) visible on the
 	// display instead of hanging silently. SetNewTarget() does not print the
 	// logger banner; the log level is LogWarning (see constructor).

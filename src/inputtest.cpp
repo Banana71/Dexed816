@@ -55,8 +55,8 @@ static const char *ShortcutName (TInputEvent Event)
 {
 	switch (Event)
 	{
-	case TInputEvent::ShortcutLeft:		return "L";
-	case TInputEvent::ShortcutRight:	return "R";
+	case TInputEvent::ShortcutLeft:		return "LEFT";
+	case TInputEvent::ShortcutRight:	return "RIGHT";
 	default:				return "-";
 	}
 }
