@@ -5,7 +5,7 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-02** – v0.5.1: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+Stand: **2027-01-02** – v0.5.2: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
 I²C, 440-Hz-Testton über I²S/PCM5102, WLAN, FatFs-SD-Karte und FTP-Server sowie
 (ab v0.5.0) die anwendungsunabhängige Konfiguration (`hardware.ini`, `ftp.ini`),
 Displaygeometrie aus der Konfiguration und der KY-040-Drehgeber mit einer generischen
@@ -44,7 +44,7 @@ src/config/ftpconfig.*       ftp.ini lesen (nur lesen, nie schreiben)
 src/input/inputevent.h       generische Ereignisse (TInputEvent)
 src/input/eventqueue.h       ISR->Task-Ringpuffer (sperrfrei)
 src/input/ky040input.*       KY-040: Quadratur, Entprellung, Gesten, Shortcut
-src/input/inputtask.*        Eingabe-Task (5 ms), verteilt die Ereignisse
+src/input/inputtask.*        Eingabe-Task (2 ms), verteilt die Ereignisse
 src/inputtest.*              Eingabetest-Anzeige (Empfänger der Ereignisse)
 src/net/netmanager.*    WLAN-Gerät + CNetSubSystem + WPA-Supplicant
 src/net/nettask.*       Netzwerk-Task (Status, DHCP, FTP-Start)
@@ -132,7 +132,7 @@ unangetastet und ist für die spätere MIDI-Kommunikation reserviert.
 |---|---|
 | Controller | SSD1306, 128 × 32 Pixel, I²C-Adresse **0x3C** (ab v0.5.0 aus `hardware.ini`: `SSD1306LCDI2CAddress`, `SSD1306LCDWidth`, `SSD1306LCDHeight`, `SSD1306LCDRotate`) |
 | Verdrahtung | SDA = GPIO2 (Pin 3), SCL = GPIO3 (Pin 5) |
-| Circle-Treiber | `CI2CMaster(1, FALSE, 0)` → I²C-Gerät 1, Konfiguration 0 = GPIO2/GPIO3 (Pi 2/3/4), 100 kHz |
+| Circle-Treiber | `CI2CMaster(1, FALSE, 0)` → I²C-Gerät 1, Konfiguration 0 = GPIO2/GPIO3 (Pi 2/3/4); Takt ab v0.5.2 **400 kHz** (`SSD1306LCDClock`), automatischer Rückfall auf 100 kHz, wenn das Display bei 400 kHz nicht antwortet |
 | Anzeige | `CSSD1306Display` + `CTerminalDevice` mit **`Font8x12`** (Zeichenzelle 8 × 15 px → 16 Spalten, 2 Zeilen bei 128 × 32) |
 
 Ab v0.5.0 wird die Konfiguration **vor** dem Display gelesen (Bootreihenfolge: I²C →
@@ -149,10 +149,10 @@ Ablauf der Initialisierung (jede Meldung erscheint erst nach dem erfolgreichen S
 ```
 DEXED816 BOOT   /  Circle OK        (Circle initialisiert, I²C + Display arbeiten)
 DEXED816 BOOT   /  I2C OK
-Dexed816 0.5.1  /  SSD1306 READY
-Dexed816 0.5.1  /  I2S START...
-Dexed816 0.5.1  /  I2S ACTIVE
-Dexed816 0.5.1  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
+Dexed816 0.5.2  /  SSD1306 READY
+Dexed816 0.5.2  /  I2S START...
+Dexed816 0.5.2  /  I2S ACTIVE
+Dexed816 0.5.2  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
 ```
 
 Zum Font: `CTerminalDevice` nutzt standardmäßig `Font8x16` – dessen Zeichenzelle ist
@@ -345,12 +345,14 @@ Eingabetest-Anzeige (siehe dort).
 - FTP ist unverschlüsselt (siehe oben) und auf einen Client begrenzt.
 - mDNS ist optional und standardmäßig aus.
 
-**Diagnose (ab v0.4.1, Logdatei ab v0.5.0 `system.log`, erweitert in v0.5.1):**
-- `SD:/system.log` – wird bei Bedarf geschrieben:
-  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.1`, `BOOT: I2C master and SD card
+**Diagnose (ab v0.4.1, Logdatei ab v0.5.0 `system.log`, erweitert in v0.5.1/0.5.2):**
+- `SD:/system.log` – wird bei jedem **Kaltstart gelöscht** (ab v0.5.2) und neu geschrieben,
+  enthält also nur die aktuelle Sitzung:
+  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.2`, `BOOT: I2C master and SD card
     mounted (SD:/)`, `CFG: hardware.ini loaded` / `… missing, using the defaults`,
     `CFG: ftp.ini loaded` / `… missing, FTP disabled`, `BOOT: display 128x32 @ 0x3c rot 0,
-    terminal 16x2, text 15x2`, `BOOT: I2S started (48000 Hz, queue 1000 ms, chunk 7680)`,
+    400000 Hz, terminal 16x2, text 15x2`,
+    `BOOT: I2S started (48000 Hz, queue 1000 ms, chunk 7680)`,
     `INPUT: encoder CLK=10 DT=9 SW=11 detents=4 dbl=220 ms long=280 ms`,
     `BOOT: network task started (wlan)`, `BOOT: ready, audio running`.
   - **Eingabe-Ereignisse** (ab v0.5.1): Gesten und Shortcuts sofort (`INPUT: CLICK`,
@@ -410,6 +412,7 @@ Phase nicht eingeführt).
 | `SSD1306LCDHeight` | 32 | Pixel; 32 oder 64 (anderer Wert → 32) |
 | `SSD1306LCDRotate` | 0 | Grad; 0 oder 180 (anderer Wert → 0) |
 | `SSD1306LCDMirror` | 0 | **nicht unterstützt**; 1 wird ignoriert und im Log vermerkt |
+| `SSD1306LCDClock` | 400000 | I²C-Takt: `400000` (schnell, ~12 ms pro Bild) oder `100000` (~46 ms); antwortet das Display nicht mit 400 kHz, fällt Dexed816 automatisch auf 100 kHz zurück |
 | `LCDColumns` | 16 | Zeichen pro Zeile; auf die Terminalbreite geklemmt (128 px / 8 px = 16) |
 | `LCDRows` | 2 | Zeilen; auf die Terminalhöhe geklemmt (32 px / 15 px = 2, bei 128 × 64 = 4) |
 | `EncoderEnabled` | 0 | 1 = Drehgeber + Eingabetest-Anzeige aktiv |
@@ -502,7 +505,7 @@ Aufbau (anwendungsunabhängig, keine Menüs, keine Synthesizer-Kenntnisse):
 ```
 GPIO-Interrupt (CLK/DT)  →  Quadraturtabelle  →  Ringpuffer (sperrfrei)
         ↓                                              ↓
-   nur Pegel lesen,          CKY040Input::Process()  (Task, alle 5 ms)
+   nur Pegel lesen,          CKY040Input::Process()  (Task, alle 2 ms)
    keinen Log/Display        → Auflösung, Entprellung, Gesten, Shortcut
                                                       ↓
                               TInputEvent  →  CInputEventHandler (Anwendung)
@@ -510,7 +513,7 @@ GPIO-Interrupt (CLK/DT)  →  Quadraturtabelle  →  Ringpuffer (sperrfrei)
 
 - **ISR**: liest CLK/DT, 4-Bit-Quadraturtabelle (wie Circle `addon/sensor/ky040.cpp`,
   Tabelle übernommen), legt ±1 in einen Ringpuffer. Kein Timer, kein Log, kein Display.
-- **`Process()`** (Task-Kontext, alle 5 ms über `CInputTask`): Schritte zählen,
+- **`Process()`** (Task-Kontext, alle 2 ms über `CInputTask`): Schritte zählen,
   Auflösung, Tasterabtastung mit 20 ms Entprellung, Gesten-Zeitlogik, Shortcut.
 - **Ereignisse (`TInputEvent`)**: `RotateLeft`, `RotateRight`, `ShortcutLeft`,
   `ShortcutRight`, `Press`, `Release`, `Click`, `LongPress`, `DoubleClick`.
@@ -525,6 +528,12 @@ Der Akkumulator behält Reste (kein Verlust bei `half`/`quarter`) und summiert d
 vorzeichenrichtig: das Kontaktprellen des KY-040 hebt sich dabei selbst auf (ab v0.5.1;
 bis v0.5.0 setzte ein Richtungswechsel den Zähler auf 0 und verschluckte damit fast jede
 Rastung). Der Ringpuffer zwischen Interrupt und Task fasst 64 Schritte.
+
+**Kollisionen beider Kanäle (ab v0.5.2):** Ändern sich CLK und DT innerhalb einer
+Interrupt-Latenz gleichzeitig (zwei Übergänge auf einmal, z. B. bei sehr schnellem Drehen
+oder Prellen), kann die Quadraturtabelle die Richtung nicht auflösen. Dieser Sprung wird
+jetzt als **zwei Schritte in Richtung des letzten gültigen Schritts** gezählt, statt den
+Schritt zu verwerfen (bis v0.5.1 ging er verloren).
 
 **Tastergesten** (Zeiten aus `hardware.ini`): `Press`/`Release` werden nach 20 ms
 Entprellung gemeldet. `Click` entsteht erst, wenn die Taste losgelassen wurde **und** das
@@ -570,13 +579,13 @@ RAW RELEASE          Zeile 2 (Seite A, 1,5 s): letztes rohes Tasterereignis
 G:DBL S:L            Zeile 2 (Seite B, 1,5 s): letzte Geste, letzter Shortcut (L/R/-)
 ```
 
-Die Anzeige wird höchstens alle 200 ms neu geschrieben (I²C, 100 kHz: ein Vollbild dauert
-ca. 50 ms) und nur dann, wenn sich der Text geändert hat. Der komplette Frame geht in
-**einem** Terminal-`Write()` raus (Cursor Home, Zeile 1, `ESC[2;1H`, Zeile 2) – also ein
-einziger I²C-Transfer ohne zwischenzeitliches Leerbild. Ein `Clear` (wie bis v0.5.0) hätte
-ein schwarzes Zwischenbild erzeugt und sichtbar geflackert (ca. 6 Hz).
-Die letzte Spalte bleibt frei: würde die 16. Spalte geschrieben, würde das Terminal
-automatisch umbrechen und in der letzten Zeile scrollen.
+Die Anzeige wird nur dann neu geschrieben, wenn sich der Text geändert hat, und höchstens
+alle **50 ms** (bei 400 kHz I²C, ~12 ms pro Bild) bzw. alle 200 ms (bei 100 kHz, ~46 ms).
+Der komplette Frame geht in **einem** Terminal-`Write()` raus (Cursor Home, Zeile 1,
+`ESC[2;1H`, Zeile 2) – also ein einziger I²C-Transfer ohne zwischenzeitliches Leerbild.
+Ein `Clear` (wie bis v0.5.0) hätte ein schwarzes Zwischenbild erzeugt und sichtbar
+geflackert (ca. 6 Hz). Die letzte Spalte bleibt frei: würde die 16. Spalte geschrieben,
+würde das Terminal automatisch umbrechen und in der letzten Zeile scrollen.
 
 **Abweichung zu v0.5.0 (Trägheit):** Der Quadraturzähler wurde bei einem Richtungswechsel
 komplett auf 0 gesetzt. Das Kontaktprellen des KY-040 erzeugt aber genau solche kurzen
@@ -600,7 +609,10 @@ sich von selbst auf (wie in Circles `CKY040` und in DreamDexed), und der Zählpu
    mehrfach drehen → jedes Ereignis; loslassen → nur `RELEASE`.
 7. **Display**: `SSD1306LCDHeight=64` → 4 Zeilen; `SSD1306LCDRotate=180` → gedreht;
    `SSD1306LCDWidth=64`, `SSD1306LCDHeight=48`, `SSD1306LCDMirror=1` → Anzeige startet
-   normal, `CFG: corrected values` in `SD:/system.log`.
+   normal, `CFG: corrected values` in `SD:/system.log`. `SSD1306LCDClock=100000` →
+   Anzeige funktioniert weiter, reagiert aber träger; Log zeigt dann kein `400000 Hz`,
+   sondern `100000 Hz`.
+   `SD:/system.log` ist nach jedem Neustart neu (alter Inhalt gelöscht).
 8. **Belastung**: 1 MB per FTP hoch-/runterladen **während** schnellem Drehen, Shortcuts,
    Klick/Long/Double → Ton bleibt stabil, `SD:/system.log` enthält **kein** `AUDIO STALL`.
 9. **Gegenprobe strikt**: `hardware.ini` testweise in `minidexed.ini` umbenennen → Netz
@@ -608,7 +620,7 @@ sich von selbst auf (wie in Circles `CKY040` und in DreamDexed), und der Zählpu
 
 ## Nächste Schritte (noch offen)
 
-- Image v0.5.1 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
+- Image v0.5.2 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
   Encoder-Test auf dem Pi 3 A+ durchführen (siehe „Eingabetest-Anzeige und Testanleitung")
 - Danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`) – die Anwendung darf dann
   die generischen `TInputEvent`-Ereignisse für ihre Menüs auswerten

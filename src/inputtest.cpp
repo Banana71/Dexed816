@@ -23,10 +23,9 @@
 #include <circle/timer.h>
 #include <circle/util.h>
 
-// The SSD1306 is connected via a 100 kHz I2C bus, a full screen update takes
-// about 50 ms (busy waiting in CI2CMaster). The screen is therefore updated at
-// most every 200 ms, and only if the text has changed.
-static const unsigned RefreshMillis = 200;
+// Default time between two screen updates in milliseconds. With the fast I2C
+// clock (400 kHz, ~12 ms per screen) the caller uses a smaller value.
+static const unsigned DefaultRefreshMillis = 200;
 
 // Time, after which the second line changes to the other page
 static const unsigned PageMillis = 1500;
@@ -62,7 +61,7 @@ static const char *ShortcutName (TInputEvent Event)
 	}
 }
 
-CInputTestDisplay::CInputTestDisplay (CStatusDisplay *pStatus)
+CInputTestDisplay::CInputTestDisplay (CStatusDisplay *pStatus, unsigned nRefreshMillis)
 :	m_pStatus (pStatus),
 	m_nCounter (0),
 	m_LastRotation (TInputEvent::None),
@@ -70,7 +69,8 @@ CInputTestDisplay::CInputTestDisplay (CStatusDisplay *pStatus)
 	m_LastGesture (TInputEvent::None),
 	m_LastShortcut (TInputEvent::None),
 	m_nStartTicks (CTimer::GetClockTicks ()),
-	m_nLastRefreshTicks (0)
+	m_nLastRefreshTicks (0),
+	m_nRefreshMillis (nRefreshMillis > 0 ? nRefreshMillis : DefaultRefreshMillis)
 {
 	m_LastLine1[0] = '\0';
 	m_LastLine2[0] = '\0';
@@ -127,7 +127,7 @@ void CInputTestDisplay::Refresh (void)
 
 	unsigned nTicks = CTimer::GetClockTicks ();
 
-	if (nTicks - m_nLastRefreshTicks < RefreshMillis * (CLOCKHZ / 1000))
+	if (nTicks - m_nLastRefreshTicks < m_nRefreshMillis * (CLOCKHZ / 1000))
 	{
 		return;
 	}

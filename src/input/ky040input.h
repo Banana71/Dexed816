@@ -63,7 +63,7 @@ public:
 	void RegisterEventHandler (TEventHandler *pHandler, void *pParam = 0);
 
 	/// \brief Process the sampled hardware state (task context only)
-	/// \note Must be called at least every 5 ms. Never call from an interrupt.
+	/// \note Must be called at least every 2 ms. Never call from an interrupt.
 	void Process (void);
 
 	/// \return Number of encoder steps, which were lost, because the queue was full
@@ -95,6 +95,7 @@ private:
 	CInputEventQueue<64> m_StepQueue;
 	u8 m_nLastCLK;
 	u8 m_nLastDT;
+	s8 m_nLastDirection;		///< direction of the last valid step
 	unsigned m_nLostSteps;
 
 	// resolution

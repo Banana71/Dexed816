@@ -38,6 +38,10 @@ public:
 	/// \brief Is the verbose FTP dialogue logged?
 	static boolean IsVerboseEnabled (void) { return s_bVerbose; }
 
+	/// \brief Delete the log file (called once at a cold start)
+	/// \note So the log contains only the current session.
+	static void Reset (void);
+
 	/// \brief Append one line to the log file (if a file system is set)
 	static void Write (const char *pFormat, ...);
 

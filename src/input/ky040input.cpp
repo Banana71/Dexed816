@@ -68,6 +68,7 @@ CKY040Input::CKY040Input (unsigned nCLKPin, unsigned nDTPin, unsigned nSWPin,
 	m_pEventParam (0),
 	m_nLastCLK (HIGH),
 	m_nLastDT (HIGH),
+	m_nLastDirection (0),
 	m_nLostSteps (0),
 	m_nDetents (nDetents > 0 ? nDetents : 4),
 	m_nStepCounter (0),
@@ -329,6 +330,9 @@ void CKY040Input::EncoderInterrupt (void)
 	unsigned nCLK = m_CLKPin.Read ();
 	unsigned nDT = m_DTPin.Read ();
 
+	unsigned nOldState = (unsigned) ((m_nLastCLK << 1) | m_nLastDT);
+	unsigned nNewState = (nCLK << 1) | nDT;
+
 	unsigned nIndex = (unsigned) ((m_nLastCLK << 3) | (m_nLastDT << 2)
 				      | (nCLK << 1) | nDT);
 
@@ -339,9 +343,29 @@ void CKY040Input::EncoderInterrupt (void)
 
 	if (nDirection != 0)
 	{
-		if (!m_StepQueue.PushIsr (nDirection))
+		m_nLastDirection = nDirection;
+	}
+	else if (nNewState != nOldState)
+	{
+		// Both pins changed at once (two transitions within one interrupt
+		// latency, e.g. while the CPU was busy or the contacts were bouncing).
+		// The direction table cannot resolve this jump, so it is counted as
+		// two steps in the direction of the last valid step. Otherwise fast
+		// rotations would silently lose steps.
+		if (m_nLastDirection == 0)
 		{
-			m_nLostSteps++;
+			return;			// direction is still unknown
 		}
+
+		nDirection = m_nLastDirection > 0 ? 2 : -2;
+	}
+	else
+	{
+		return;				// no change (or a pending event of the other pin)
+	}
+
+	if (!m_StepQueue.PushIsr (nDirection))
+	{
+		m_nLostSteps++;
 	}
 }

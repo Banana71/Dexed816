@@ -32,6 +32,12 @@ SSD1306LCDRotate=0
 # 0 = off (a value of 1 is ignored and reported in the system log)
 SSD1306LCDMirror=0
 
+# I2C clock of the display in Hz: 400000 (fast mode, screen update ~12 ms) or
+# 100000 (safe mode, ~46 ms). Any other value -> 100000.
+# If the display does not answer at 400 kHz, Dexed816 falls back to 100000 Hz
+# automatically (see SD:/system.log).
+SSD1306LCDClock=400000
+
 # Logical display geometry in characters. The font is Font8x12 with a
 # character cell of 8x15 pixels:
 #   128x32 pixels -> 16 columns, 2 rows (values larger than the display

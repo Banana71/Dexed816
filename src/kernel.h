@@ -112,6 +112,7 @@ private:
 	CSoundBaseDevice       *m_pSound;		// created with new in Run()
 	COscillator		m_Tone;			// 440 Hz sine (from Circle sample 34-sounddevices)
 	unsigned		m_nToneFrame;		// frame position in the tone/pause cycle
+	unsigned		m_nDisplayClock;	// I2C clock of the display in Hz
 	CEMMCDevice		m_EMMC;			// SD card (SDHOST on Raspberry Pi 3)
 	FATFS			m_FileSystem;
 	CScheduler		m_Scheduler;		// required for the network and input tasks
@@ -121,7 +122,7 @@ private:
 	CKY040Input	       *m_pEncoder;		// generic rotary encoder input
 	CInputTestDisplay      *m_pInputTest;		// input test screen (this phase)
 	CInputMonitor	       *m_pInputMonitor;	// logs the events, forwards to the screen
-	CInputTask	       *m_pInputTask;		// samples the input every 5 ms
+	CInputTask	       *m_pInputTask;		// samples the input every 2 ms
 };
 
 #endif

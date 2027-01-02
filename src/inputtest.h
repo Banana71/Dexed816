@@ -40,7 +40,8 @@ class CInputTestDisplay : public CInputEventHandler
 {
 public:
 	/// \param pStatus Status display (must stay valid while the task runs)
-	CInputTestDisplay (CStatusDisplay *pStatus);
+	/// \param nRefreshMillis Minimum time between two screen updates
+	CInputTestDisplay (CStatusDisplay *pStatus, unsigned nRefreshMillis = 200);
 
 	void OnInputEvent (TInputEvent Event) override;
 	void OnInputUpdate (void) override;
@@ -59,6 +60,7 @@ private:
 
 	unsigned m_nStartTicks;
 	unsigned m_nLastRefreshTicks;
+	unsigned m_nRefreshMillis;
 
 	char m_LastLine1[24];		///< last text written to the display
 	char m_LastLine2[24];

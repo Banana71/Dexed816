@@ -27,6 +27,8 @@ const char *const CHardwareConfig::ConfigFile = "SD:/hardware.ini";
 static const u8		DefaultDisplayAddress	 = 0x3C;
 static const unsigned	DisplayWidth		 = 128;	// CSSD1306Display supports 128 only
 static const unsigned	DefaultDisplayHeight	 = 32;
+static const unsigned	DisplayClockSlow	 = 100000;
+static const unsigned	DisplayClockFast	 = 400000;
 static const unsigned	DefaultEncoderPinClock	 = 10;
 static const unsigned	DefaultEncoderPinData	 = 9;
 static const unsigned	MaxGPIONumber		 = 27;	// BCM2837: GPIO0 ... GPIO27
@@ -40,6 +42,7 @@ CHardwareConfig::CHardwareConfig (FATFS *pFileSystem)
 	m_nDisplayWidth (DisplayWidth),
 	m_nDisplayHeight (DefaultDisplayHeight),
 	m_nDisplayRotation (0),
+	m_nDisplayClock (DisplayClockFast),
 	m_bDisplayMirror (FALSE),
 	m_nLCDColumns (DefaultLCDColumns),
 	m_nLCDRows (DefaultLCDRows),
@@ -128,6 +131,17 @@ boolean CHardwareConfig::Load (void)
 		nRotation = 0;
 	}
 	m_nDisplayRotation = nRotation;
+
+	// I2C clock: 400 kHz (fast mode) needs 4 times less time per screen update,
+	// 100 kHz is the safe fallback. Any other value uses 100 kHz.
+	unsigned nClock = m_Properties.GetNumber ("SSD1306LCDClock", DisplayClockFast);
+	if (nClock != DisplayClockSlow && nClock != DisplayClockFast)
+	{
+		NoteAdjustment ("SSD1306LCDClock -> 100000");
+
+		nClock = DisplayClockSlow;
+	}
+	m_nDisplayClock = nClock;
 
 	// Mirroring is not implemented in the display driver. The value is read
 	// to be able to report it, but it does not change the display behaviour.

@@ -34,6 +34,16 @@ void CNetLog::Initialize (FATFS *pFileSystem, boolean bEnabled)
 	s_bVerbose = bEnabled;
 }
 
+void CNetLog::Reset (void)
+{
+	if (s_pFileSystem == 0)
+	{
+		return;
+	}
+
+	f_unlink (FileName);
+}
+
 void CNetLog::Write (const char *pFormat, ...)
 {
 	if (s_pFileSystem == 0 || pFormat == 0)

@@ -64,6 +64,7 @@ CKernel::CKernel (void)
 	m_pStatus (0),
 	m_pSound (0),
 	m_nToneFrame (0),
+	m_nDisplayClock (0),
 	m_EMMC (CInterruptSystem::Get (), &m_Timer, &m_ActLED),
 	m_pHardwareConfig (0),
 	m_pFTPConfig (0),
@@ -290,6 +291,8 @@ void CKernel::LoadConfiguration (void)
 			     && m_pHardwareConfig->IsDebugEnabled ());
 
 	// the boot process is documented in the log file
+	// (the log of the previous session is deleted at a cold start)
+	CNetLog::Reset ();
 	CNetLog::Write ("BOOT: Dexed816 %s", DEXED816_VERSION);
 	CNetLog::Write ("BOOT: I2C master and SD card mounted (SD:/)");
 
@@ -336,12 +339,36 @@ void CKernel::InitDisplay (void)
 		nRotation = m_pHardwareConfig->GetDisplayRotation ();
 	}
 
-	// is the display really answering on the bus?
-	u8 uchProbe;
-	if (m_I2CMaster.Read (uchAddress, &uchProbe, 1) != 1)
+	// I2C clock for the display: 400 kHz (fast mode) makes a screen update
+	// about 4 times faster than 100 kHz. If the display does not answer at
+	// 400 kHz, the safe 100 kHz clock is used.
+	unsigned nClock = m_pHardwareConfig != 0
+			? m_pHardwareConfig->GetDisplayClock () : 400000;
+
+	boolean bDisplayFound = FALSE;
+	for (unsigned nAttempt = 0; nAttempt < 2 && !bDisplayFound; nAttempt++)
+	{
+		m_I2CMaster.SetClock (nClock);
+
+		// is the display really answering on the bus?
+		u8 uchProbe;
+		bDisplayFound = m_I2CMaster.Read (uchAddress, &uchProbe, 1) == 1;
+
+		if (!bDisplayFound && nClock > 100000)
+		{
+			CNetLog::Write ("CFG: display does not answer at %u Hz, using 100000 Hz",
+					nClock);
+
+			nClock = 100000;
+		}
+	}
+
+	if (!bDisplayFound)
 	{
 		ErrorBlink (ERROR_I2C_PROBE);
 	}
+
+	m_nDisplayClock = nClock;
 
 	m_pDisplay = new CSSD1306Display (&m_I2CMaster, nWidth, nHeight, uchAddress);
 	if (m_pDisplay == 0)
@@ -398,8 +425,8 @@ void CKernel::InitDisplay (void)
 		ErrorBlink (ERROR_TERMINAL_INIT);
 	}
 
-	CNetLog::Write ("BOOT: display %ux%u @ 0x%x rot %u, terminal %ux%u, text %ux%u",
-			nWidth, nHeight, (unsigned) uchAddress, nRotation,
+	CNetLog::Write ("BOOT: display %ux%u @ 0x%x rot %u, %u Hz, terminal %ux%u, text %ux%u",
+			nWidth, nHeight, (unsigned) uchAddress, nRotation, m_nDisplayClock,
 			m_pTerminal->GetColumns (), m_pTerminal->GetRows (),
 			m_pStatus->GetColumns (), m_pStatus->GetRows ());
 }
@@ -432,8 +459,12 @@ void CKernel::StartInput (void)
 			m_pHardwareConfig->GetLongPressTimeout ());
 
 	// The input test screen takes over the display in this phase. It is only
-	// one receiver of the generic input events.
-	m_pInputTest = new CInputTestDisplay (m_pStatus);
+	// one receiver of the generic input events. With the fast I2C clock
+	// (400 kHz) a screen update takes about 12 ms, so the screen is refreshed
+	// much more often than with 100 kHz (~46 ms).
+	unsigned nRefreshMS = m_nDisplayClock >= 400000 ? 50 : 200;
+
+	m_pInputTest = new CInputTestDisplay (m_pStatus, nRefreshMS);
 	if (m_pInputTest == 0)
 	{
 		FatalError ("INPUT TEST FAIL", ERROR_ENCODER_INIT);
@@ -448,7 +479,7 @@ void CKernel::StartInput (void)
 
 	m_pInputTask = new CInputTask (m_pEncoder, m_pInputMonitor);
 
-	CNetLog::Write ("BOOT: input task started (5 ms), input test screen active");
+	CNetLog::Write ("BOOT: input task started (2 ms), input test screen active");
 }
 
 void CKernel::WriteStatus (const char *pLine1, const char *pLine2)

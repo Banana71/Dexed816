@@ -56,6 +56,8 @@ public:
 	unsigned GetDisplayHeight (void) const	 { return m_nDisplayHeight; }
 	/// \return Rotation in degrees (0 or 180)
 	unsigned GetDisplayRotation (void) const { return m_nDisplayRotation; }
+	/// \return I2C clock for the display in Hz (100000 or 400000)
+	unsigned GetDisplayClock (void) const	 { return m_nDisplayClock; }
 	/// \return Mirroring was requested, but the display driver does not support it
 	boolean IsDisplayMirrorRequested (void) const { return m_bDisplayMirror; }
 	unsigned GetLCDColumns (void) const	 { return m_nLCDColumns; }
@@ -112,6 +114,7 @@ private:
 	unsigned m_nDisplayWidth;
 	unsigned m_nDisplayHeight;
 	unsigned m_nDisplayRotation;
+	unsigned m_nDisplayClock;
 	boolean m_bDisplayMirror;
 	unsigned m_nLCDColumns;
 	unsigned m_nLCDRows;

@@ -23,8 +23,9 @@
 #include <circle/sched/scheduler.h>
 
 // Period of the input task in milliseconds. It is the time resolution of the
-// button debouncing and of the gesture detection, it must not exceed 5 ms.
-static const unsigned InputTaskPeriodMS = 5;
+// button debouncing and of the gesture detection. The loop itself only reads
+// the pins and the queue, so a short period costs almost no CPU time.
+static const unsigned InputTaskPeriodMS = 2;
 
 CInputTask::CInputTask (CKY040Input *pInput, CInputEventHandler *pHandler)
 :	CTask (TASK_STACK_SIZE),

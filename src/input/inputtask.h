@@ -41,7 +41,7 @@ public:
 };
 
 /// \class CInputTask
-/// \brief Samples and processes the input every 5 ms, never blocks the audio
+/// \brief Samples and processes the input every 2 ms, never blocks the audio
 class CInputTask : public CTask
 {
 public:
