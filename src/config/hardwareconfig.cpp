@@ -38,6 +38,15 @@ static const unsigned	MinTimeoutMillis	 = 20;
 
 CHardwareConfig::CHardwareConfig (FATFS *pFileSystem)
 :	m_Properties (ConfigFile, pFileSystem),
+	m_bLCDEnabled (FALSE),
+	m_uchLCDI2CAddress (0),
+	m_nLCDPinEnable (4),
+	m_nLCDPinRegisterSelect (27),
+	m_nLCDPinReadWrite (0),
+	m_nLCDPinData4 (22),
+	m_nLCDPinData5 (23),
+	m_nLCDPinData6 (24),
+	m_nLCDPinData7 (25),
 	m_uchDisplayI2CAddress (DefaultDisplayAddress),
 	m_nDisplayWidth (DisplayWidth),
 	m_nDisplayHeight (DefaultDisplayHeight),
@@ -91,10 +100,79 @@ boolean CHardwareConfig::Load (void)
 		return FALSE;		// keep the defaults
 	}
 
+	// --- HD44780 character LCD (parallel or I2C backpack) ---
+	// If LCDEnabled=1, the HD44780 is the display of the device and the
+	// SSD1306 is not used (same behaviour as DreamDexed).
+	m_bLCDEnabled = m_Properties.GetNumber ("LCDEnabled", 0) != 0;
+
+	unsigned nLCDAddress = m_Properties.GetNumber ("LCDI2CAddress", 0);
+	if (nLCDAddress > 0x7F)
+	{
+		NoteAdjustment ("LCDI2CAddress -> 0 (parallel)");
+
+		nLCDAddress = 0;
+	}
+	m_uchLCDI2CAddress = (u8) nLCDAddress;	// 0 = parallel connection
+
+	m_nLCDPinEnable = m_Properties.GetNumber ("LCDPinEnable", 4);
+	m_nLCDPinRegisterSelect = m_Properties.GetNumber ("LCDPinRegisterSelect", 27);
+	m_nLCDPinReadWrite = m_Properties.GetNumber ("LCDPinReadWrite", 0);
+	m_nLCDPinData4 = m_Properties.GetNumber ("LCDPinData4", 22);
+	m_nLCDPinData5 = m_Properties.GetNumber ("LCDPinData5", 23);
+	m_nLCDPinData6 = m_Properties.GetNumber ("LCDPinData6", 24);
+	m_nLCDPinData7 = m_Properties.GetNumber ("LCDPinData7", 25);
+
+	if (m_bLCDEnabled && m_uchLCDI2CAddress == 0)
+	{
+		// the parallel connection needs six usable GPIO pins (ReadWrite is
+		// optional: 0 = not connected)
+		const unsigned Pins[] =
+		{
+			m_nLCDPinEnable, m_nLCDPinRegisterSelect,
+			m_nLCDPinData4, m_nLCDPinData5, m_nLCDPinData6, m_nLCDPinData7
+		};
+
+		boolean bPinsOK = TRUE;
+
+		for (unsigned i = 0; i < sizeof Pins / sizeof Pins[0]; i++)
+		{
+			if (Pins[i] == 0 || Pins[i] > MaxGPIONumber)
+			{
+				bPinsOK = FALSE;
+			}
+
+			for (unsigned j = i + 1; j < sizeof Pins / sizeof Pins[0]; j++)
+			{
+				if (Pins[i] == Pins[j])
+				{
+					bPinsOK = FALSE;
+				}
+			}
+
+			if (m_nLCDPinReadWrite != 0 && Pins[i] == m_nLCDPinReadWrite)
+			{
+				bPinsOK = FALSE;
+			}
+		}
+
+		if (m_nLCDPinReadWrite > MaxGPIONumber)
+		{
+			bPinsOK = FALSE;
+		}
+
+		if (!bPinsOK)
+		{
+			NoteAdjustment ("LCD pins invalid -> LCD disabled");
+
+			m_bLCDEnabled = FALSE;
+		}
+	}
+
 	// --- SSD1306 display ---
+	// An I2C address of 0 disables the SSD1306 (e.g. if an HD44780 is used).
 	unsigned nAddress = m_Properties.GetNumber ("SSD1306LCDI2CAddress",
 						    DefaultDisplayAddress);
-	if (nAddress != 0x3C && nAddress != 0x3D)
+	if (nAddress != 0 && nAddress != 0x3C && nAddress != 0x3D)
 	{
 		NoteAdjustment ("SSD1306LCDI2CAddress -> 0x3c");
 
@@ -166,6 +244,24 @@ boolean CHardwareConfig::Load (void)
 		NoteAdjustment ("LCDRows -> 2");
 
 		m_nLCDRows = DefaultLCDRows;
+	}
+
+	// the HD44780 driver supports up to 40 columns and 4 rows
+	if (m_bLCDEnabled)
+	{
+		if (m_nLCDColumns > 40)
+		{
+			NoteAdjustment ("LCDColumns -> 40");
+
+			m_nLCDColumns = 40;
+		}
+
+		if (m_nLCDRows > 4)
+		{
+			NoteAdjustment ("LCDRows -> 4");
+
+			m_nLCDRows = 4;
+		}
 	}
 
 	// --- rotary encoder ---

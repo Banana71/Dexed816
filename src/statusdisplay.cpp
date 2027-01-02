@@ -21,9 +21,9 @@
 
 #include <circle/util.h>
 
-CStatusDisplay::CStatusDisplay (CTerminalDevice *pTerminal,
+CStatusDisplay::CStatusDisplay (CDevice *pDevice,
 				unsigned nColumns, unsigned nRows)
-:	m_pTerminal (pTerminal),
+:	m_pDevice (pDevice),
 	m_nColumns (nColumns),
 	m_nRows (nRows)
 {
@@ -45,7 +45,7 @@ CStatusDisplay::CStatusDisplay (CTerminalDevice *pTerminal,
 
 void CStatusDisplay::Show (const char *pLine1, const char *pLine2)
 {
-	if (m_pTerminal == 0)
+	if (m_pDevice == 0)
 	{
 		return;
 	}
@@ -78,7 +78,7 @@ void CStatusDisplay::Show (const char *pLine1, const char *pLine2)
 
 	m_Mutex.Acquire ();
 
-	m_pTerminal->Write (Buffer, nLength);
+	m_pDevice->Write (Buffer, nLength);
 
 	m_Mutex.Release ();
 }

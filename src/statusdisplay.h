@@ -20,8 +20,8 @@
 #ifndef _statusdisplay_h
 #define _statusdisplay_h
 
+#include <circle/device.h>
 #include <circle/sched/mutex.h>
-#include <circle/terminal.h>
 #include <circle/types.h>
 
 /// \class CStatusDisplay
@@ -39,10 +39,11 @@ public:
 	static const unsigned MaxColumns = 40;
 
 public:
-	/// \param pTerminal Terminal device on the SSD1306 (already initialised)
+	/// \param pDevice Character device of the display (terminal on the SSD1306
+	///		   or HD44780), already initialised and in auto page mode
 	/// \param nColumns Characters per line (LCDColumns, clamped to the display)
 	/// \param nRows Text rows (LCDRows, clamped to the display)
-	CStatusDisplay (CTerminalDevice *pTerminal,
+	CStatusDisplay (CDevice *pDevice,
 			unsigned nColumns = 16, unsigned nRows = 2);
 
 	/// \return Usable characters per line
@@ -64,7 +65,7 @@ private:
 	size_t AppendLine (char *pBuffer, const char *pText);
 
 private:
-	CTerminalDevice *m_pTerminal;
+	CDevice		*m_pDevice;
 	unsigned	 m_nColumns;
 	unsigned	 m_nRows;
 	CMutex		 m_Mutex;

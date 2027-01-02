@@ -50,6 +50,20 @@ public:
 	/// \return Short text, which values had to be corrected ("" if none)
 	const char *GetAdjustments (void) const	{ return (const char *) m_Adjustments; }
 
+	// --- HD44780 character LCD (parallel or I2C backpack) ---
+	/// \return 1 = the HD44780 is used instead of the SSD1306
+	boolean IsLCDEnabled (void) const	 { return m_bLCDEnabled; }
+	/// \return 0 = parallel connection (GPIO pins), else I2C address
+	u8 GetLCDI2CAddress (void) const	 { return m_uchLCDI2CAddress; }
+	unsigned GetLCDPinEnable (void) const	 { return m_nLCDPinEnable; }
+	unsigned GetLCDPinRegisterSelect (void) const { return m_nLCDPinRegisterSelect; }
+	/// \return 0, if the Read/Write pin is not connected (tied to GND)
+	unsigned GetLCDPinReadWrite (void) const { return m_nLCDPinReadWrite; }
+	unsigned GetLCDPinData4 (void) const	 { return m_nLCDPinData4; }
+	unsigned GetLCDPinData5 (void) const	 { return m_nLCDPinData5; }
+	unsigned GetLCDPinData6 (void) const	 { return m_nLCDPinData6; }
+	unsigned GetLCDPinData7 (void) const	 { return m_nLCDPinData7; }
+
 	// --- SSD1306 display ---
 	u8 GetDisplayI2CAddress (void) const	 { return m_uchDisplayI2CAddress; }
 	unsigned GetDisplayWidth (void) const	 { return m_nDisplayWidth; }
@@ -109,6 +123,16 @@ private:
 	CPropertiesFatFsFile m_Properties;
 
 	CString m_Adjustments;
+
+	boolean m_bLCDEnabled;
+	u8 m_uchLCDI2CAddress;
+	unsigned m_nLCDPinEnable;
+	unsigned m_nLCDPinRegisterSelect;
+	unsigned m_nLCDPinReadWrite;
+	unsigned m_nLCDPinData4;
+	unsigned m_nLCDPinData5;
+	unsigned m_nLCDPinData6;
+	unsigned m_nLCDPinData7;
 
 	u8 m_uchDisplayI2CAddress;
 	unsigned m_nDisplayWidth;

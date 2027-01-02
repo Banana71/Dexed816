@@ -36,6 +36,7 @@
 #include <circle/sound/soundbasedevice.h>
 #include <circle/terminal.h>
 #include <circle/timer.h>
+#include <display/hd44780device.h>
 #include <display/ssd1306display.h>
 #include <SDCard/emmc.h>
 #include <fatfs/ff.h>
@@ -73,9 +74,15 @@ private:
 	/// \note If the SD card or the files are missing, the defaults are used.
 	void LoadConfiguration (void);
 
-	/// \brief Probe and initialise the SSD1306 display and the text terminal
-	/// \note Geometry, I2C address and rotation come from hardware.ini.
+	/// \brief Initialise the display (HD44780 or SSD1306) and the status display
+	/// \note Geometry, I2C address, rotation and pins come from hardware.ini.
 	void InitDisplay (void);
+
+	/// \brief Initialise an HD44780 character LCD (parallel or I2C backpack)
+	void InitCharacterDisplay (void);
+
+	/// \brief Probe and initialise the SSD1306 display and the text terminal
+	void InitSSD1306Display (void);
 
 	/// \brief Create the rotary encoder input and the input task
 	void StartInput (void);
@@ -106,9 +113,10 @@ private:
 	CTimer			m_Timer;		// required by CI2SSoundBaseDevice (CTimer::Get())
 	CI2CMaster		m_I2CMaster;
 	CGPIOManager		m_GPIOManager;		// for the encoder interrupts
-	CSSD1306Display	       *m_pDisplay;		// created in InitDisplay()
-	CTerminalDevice	       *m_pTerminal;		// created in InitDisplay()
-	CStatusDisplay	       *m_pStatus;		// created in InitDisplay()
+	CSSD1306Display	       *m_pDisplay;		// SSD1306 display (InitSSD1306Display())
+	CTerminalDevice	       *m_pTerminal;		// terminal on the SSD1306
+	CHD44780Device	       *m_pLCD;			// HD44780 character LCD
+	CStatusDisplay	       *m_pStatus;		// status output on the display
 	CSoundBaseDevice       *m_pSound;		// created with new in Run()
 	COscillator		m_Tone;			// 440 Hz sine (from Circle sample 34-sounddevices)
 	unsigned		m_nToneFrame;		// frame position in the tone/pause cycle

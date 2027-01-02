@@ -6,7 +6,7 @@ name: build-pi3
 # v0.3.0: boot test + SSD1306 status display (I2C) + 440 Hz I2S test tone (PCM5102).
 # v0.4.0: WLAN (Circle addon/wlan + hostap WPA supplicant), FatFs SD card and
 #         FTP server (port 21, passive 9000); audio keeps running.
-# v0.5.0: hardware.ini / ftp.ini (application independent configuration),
+# v0.5.5: HD44780 character LCD (parallel/I2C), DT-DX sample.
 #         display geometry from the configuration, KY-040 rotary encoder with
 #         the generic input layer and an input test screen.
 #
@@ -166,6 +166,7 @@ jobs:
           cp build/wlanfw/*                             build/sdcard/firmware/
           cp config/wpa_supplicant.conf.sample          build/sdcard/
           cp config/hardware.ini.sample                 build/sdcard/
+          cp config/hardware_DT-DX.ini.sample           build/sdcard/
           cp config/ftp.ini.sample                      build/sdcard/
           ls -lR build/sdcard
 

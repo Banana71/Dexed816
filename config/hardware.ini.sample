@@ -14,10 +14,36 @@
 #
 
 # ---------------------------------------------------------------------------
+# HD44780 character LCD (optional, e.g. in the DTronics DT-DX)
+# ---------------------------------------------------------------------------
+#
+# LCDEnabled=1 makes the HD44780 the display of the device; the SSD1306 is
+# then not used (set SSD1306LCDI2CAddress=0x00 or ignore the SSD1306 keys).
+# LCDI2CAddress=0x00 selects the parallel connection (GPIO pins below),
+# another value (e.g. 0x27) selects an I2C backpack (PCF8574).
+# LCDPinReadWrite=0 means: the R/W pin is not connected (tied to GND).
+#
+# WARNING: the on-board WLAN of the Raspberry Pi 3 uses SDIO on GPIO 22 ... 27.
+# The HD44780 default pinout (and the DT-DX wiring) uses exactly these pins,
+# so WLAN and a parallel HD44780 can not be used at the same time.
+# (See config/hardware_DT-DX.ini.sample for a ready made DT-DX configuration.)
+#
+# LCDEnabled=1
+# LCDPinEnable=17
+# LCDPinRegisterSelect=27
+# LCDPinReadWrite=16
+# LCDPinData4=22
+# LCDPinData5=23
+# LCDPinData6=24
+# LCDPinData7=25
+# LCDI2CAddress=0x00
+
+# ---------------------------------------------------------------------------
 # SSD1306 display (I2C, SDA = GPIO2, SCL = GPIO3)
 # ---------------------------------------------------------------------------
 
-# I2C address of the display controller: 0x3c or 0x3d (any other value -> 0x3c)
+# I2C address of the display controller: 0x3c or 0x3d (0x00 = no SSD1306,
+# any other value -> 0x3c)
 SSD1306LCDI2CAddress=0x3c
 
 # Display size in pixels. The Circle driver supports 128x32 and 128x64 only

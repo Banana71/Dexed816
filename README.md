@@ -5,7 +5,7 @@ Quellenbasis und Dokumentation für **Dexed816** – eine 6-OP-FM-Synth-Anwendun
 [Circle](https://github.com/rsta2/circle) und
 [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed).
 
-Stand: **2027-01-02** – v0.5.4: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
+Stand: **2027-01-02** – v0.5.5: Circle-Bare-Metal-Start, SSD1306-Statusanzeige über
 I²C, 440-Hz-Testton über I²S/PCM5102, WLAN, FatFs-SD-Karte und FTP-Server sowie
 (ab v0.5.0) die anwendungsunabhängige Konfiguration (`hardware.ini`, `ftp.ini`),
 Displaygeometrie aus der Konfiguration und der KY-040-Drehgeber mit einer generischen
@@ -112,7 +112,7 @@ Referenz-Build ist der GitHub-Actions-Workflow `.github/workflows/build-pi3.yml`
 | `firmware/brcmfmac43455-sdio.bin`, `.txt`, `.clm_blob` | WLAN-Firmware CYW43455 (Pi 3 A+/B+, Pi 4), aus dem CI-Artefakt |
 | `firmware/brcmfmac43455-sdio.raspberrypi,5-model-b.*` | WLAN-Firmware Raspberry Pi 5 (gleicher Inhalt) |
 | `wpa_supplicant.conf` | **vom Anwender** aus `wpa_supplicant.conf.sample` erstellt (SSID/Passwort) |
-| `hardware.ini` | **vom Anwender** aus `hardware.ini.sample` erstellt (Display, Drehgeber, Taster, Netzwerk-Grundeinstellungen) |
+| `hardware.ini` | **vom Anwender** aus `hardware.ini.sample` erstellt (Display, Drehgeber, Taster, Netzwerk-Grundeinstellungen); für den DT-DX gibt es `hardware_DT-DX.ini.sample` |
 | `ftp.ini` | **vom Anwender** aus `ftp.ini.sample` erstellt (FTP-Server an/aus, Zugangsdaten, mDNS) |
 | `system.log` | wird bei Bedarf von Dexed816 angelegt (Diagnose, siehe unten) |
 
@@ -149,10 +149,10 @@ Ablauf der Initialisierung (jede Meldung erscheint erst nach dem erfolgreichen S
 ```
 DEXED816 BOOT   /  Circle OK        (Circle initialisiert, I²C + Display arbeiten)
 DEXED816 BOOT   /  I2C OK
-Dexed816 0.5.4  /  SSD1306 READY
-Dexed816 0.5.4  /  I2S START...
-Dexed816 0.5.4  /  I2S ACTIVE
-Dexed816 0.5.4  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
+Dexed816 0.5.5  /  SSD1306 READY
+Dexed816 0.5.5  /  I2S START...
+Dexed816 0.5.5  /  I2S ACTIVE
+Dexed816 0.5.5  /  440Hz TEST       (danach 1-Hz-Heartbeat der Act-LED)
 ```
 
 Zum Font: `CTerminalDevice` nutzt standardmäßig `Font8x16` – dessen Zeichenzelle ist
@@ -179,6 +179,7 @@ Zeile 2 angezeigt (`I2S ALLOC FAIL`, `I2S QUEUE FAIL`, `I2S START FAIL`,
 | 7 | `IsActive()` im Betrieb unerwartet FALSE (I²S/DMA gestoppt) |
 | 8 | `CGPIOManager::Initialize()` fehlgeschlagen (Drehgeber-Interrupts, ab v0.5.0) |
 | 9 | Drehgeber ließ sich nicht initialisieren (ab v0.5.0) |
+| 10 | `CHD44780Device::Initialize()` fehlgeschlagen (ab v0.5.5) |
 
 Hinweise:
 
@@ -348,13 +349,19 @@ Eingabetest-Anzeige (siehe dort).
 **Diagnose (ab v0.4.1, Logdatei ab v0.5.0 `system.log`, erweitert in v0.5.1/0.5.2):**
 - `SD:/system.log` – wird bei jedem **Kaltstart gelöscht** (ab v0.5.2) und neu geschrieben,
   enthält also nur die aktuelle Sitzung:
-  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.4`, `BOOT: I2C master and SD card
+  - **Bootvorgang** (ab v0.5.1): `BOOT: Dexed816 0.5.5`, `BOOT: I2C master and SD card
     mounted (SD:/)`, `CFG: hardware.ini loaded` / `… missing, using the defaults`,
     `CFG: ftp.ini loaded` / `… missing, FTP disabled`, `BOOT: display 128x32 @ 0x3c rot 0,
     400000 Hz, terminal 16x2, text 16x2`,
     `BOOT: I2S started (48000 Hz, queue 1000 ms, chunk 7680)`,
     `INPUT: encoder CLK=10 DT=9 SW=11 detents=4 dbl=220 ms long=280 ms`,
     `BOOT: network task started (wlan)`, `BOOT: ready, audio running`.
+    Mit HD44780 statt der SSD1306-Zeile (ab v0.5.5):
+    `BOOT: HD44780 16x2 parallel (EN=17 RS=27 RW=16 D4..D7=22,23,24,25)` oder
+    `BOOT: HD44780 16x2 I2C address 0x27, 100000 Hz`; ohne Display:
+    `CFG: no display configured (SSD1306 address 0)`.
+    Bei Pin-Kollision mit dem WLAN zusätzlich:
+    `CFG: WARNING LCD pin GPIO22 collides with the WLAN SDIO pins (GPIO22-27) - WLAN will not work`.
   - **Eingabe-Ereignisse** (ab v0.5.1): Gesten und Shortcuts sofort (`INPUT: CLICK`,
     `INPUT: DOUBLE`, `INPUT: LONG`, `INPUT: SHORT-L`, `INPUT: SHORT-R`, `INPUT: PRESS`,
     `INPUT: RELEASE`), Drehungen als Summenzeile pro Sekunde
@@ -407,7 +414,13 @@ Phase nicht eingeführt).
 
 | Schlüssel | Default | Bedeutung / gültige Werte |
 |---|---|---|
-| `SSD1306LCDI2CAddress` | `0x3c` | I²C-Adresse des Displays (Hex erlaubt); nur `0x3c`/`0x3d`, sonst Vorgabe |
+| `LCDEnabled` | 0 | 1 = HD44780-Zeichen-LCD statt SSD1306 (Werte wie DreamDexed) |
+| `LCDPinEnable` | 4 | GPIO Enable (E) des HD44780 (nur bei parallelem Anschluss) |
+| `LCDPinRegisterSelect` | 27 | GPIO Register Select (RS) |
+| `LCDPinReadWrite` | 0 | GPIO Read/Write (RW); 0 = nicht angeschlossen (auf GND) |
+| `LCDPinData4` / `LCDPinData5` / `LCDPinData6` / `LCDPinData7` | 22 / 23 / 24 / 25 | GPIO Datenleitungen (4-Bit-Modus) |
+| `LCDI2CAddress` | `0x00` | `0x00` = parallel (GPIO-Pins), sonst I²C-Adresse eines Backpacks (z. B. `0x27`) |
+| `SSD1306LCDI2CAddress` | `0x3c` | I²C-Adresse des SSD1306 (Hex erlaubt); `0x3c`/`0x3d`, **`0x00` = kein SSD1306**, sonst Vorgabe |
 | `SSD1306LCDWidth` | 128 | Pixel; der Circle-Treiber kann nur 128 (anderer Wert → 128) |
 | `SSD1306LCDHeight` | 32 | Pixel; 32 oder 64 (anderer Wert → 32) |
 | `SSD1306LCDRotate` | 0 | Grad; 0 oder 180 (anderer Wert → 0) |
@@ -474,6 +487,53 @@ Die alten Dateien können gelöscht werden; solange sie auf der Karte liegen, bl
 über FTP gesperrt (sie können Zugangsdaten enthalten) – nur der Zugriff auf der SD-Karte
 direkt ist möglich.
 
+## HD44780 (ab v0.5.5)
+
+Neben dem SSD1306 kann ein **HD44780-Zeichen-LCD** (16 × 2, 20 × 4 …) verwendet werden –
+parallel an GPIO oder über ein I²C-Backpack (PCF8574). Die Schlüsselnamen und Vorgabewerte
+entsprechen **DreamDexed** (`Banana71/DreamDexed`, Branch `LifeScreen`,
+`hwconfig/DT-DX.override`), damit eine vorhandene Konfiguration übernommen werden kann:
+
+```ini
+# HD44780 LCD
+LCDEnabled=1
+LCDPinEnable=17
+LCDPinRegisterSelect=27
+LCDPinReadWrite=16
+LCDPinData4=22
+LCDPinData5=23
+LCDPinData6=24
+LCDPinData7=25
+LCDI2CAddress=0x00
+```
+
+- `LCDEnabled=1` → das HD44780 ist das Display, der SSD1306 wird **nicht** benutzt
+  (zusätzlich `SSD1306LCDI2CAddress=0x00` setzen, wie in DreamDexed).
+- `LCDI2CAddress=0x00` → **parallel** (4-Bit-Modus, Pins aus `LCDPinData4…7`, `LCDPinEnable`,
+  `LCDPinRegisterSelect`, optional `LCDPinReadWrite`; `0` = RW nicht angeschlossen).
+- `LCDI2CAddress=0x27` (o. ä.) → **I²C-Backpack**; die Pin-Schlüssel werden dann ignoriert,
+  der I²C-Takt wird auf 100 kHz gesetzt.
+- Geometrie kommt aus `LCDColumns`/`LCDRows` (max. 40 × 4, wie im Circle-Treiber);
+  Vorgabe 16 × 2. Die Zeilen werden auf volle Breite gepolstert, der Auto-Page-Modus
+  verhindert das Scrollen (wie beim SSD1306).
+- Treiber: Circles `CHD44780Device` (`addon/display`), Display-Ausgabe über `CStatusDisplay`
+  (dieselbe Schnittstelle wie beim SSD1306 – `CDevice`, nicht mehr `CTerminalDevice`).
+
+**Wichtig – GPIO-Konflikt mit dem WLAN:** Das WLAN des Raspberry Pi 3 hängt an SDIO und
+belegt **GPIO 22–27**. Die HD44780-Standardverdrahtung (und genau die des DTronics DT-DX)
+nutzt **GPIO 22–25** → WLAN und paralleles HD44780 gehen **nicht gleichzeitig**.
+Dexed816 schreibt in dem Fall beim Start eine Warnung ins Log:
+
+```
+CFG: WARNING LCD pin GPIO22 collides with the WLAN SDIO pins (GPIO22-27) - WLAN will not work
+```
+
+Wer beides braucht, muss das HD44780 auf freie GPIOs umverdrahten (z. B. 5, 6, 12, 13, 16, 19, 20, 26 –
+nicht 2/3 für I²C, nicht 9/10/11 wenn der Encoder dort sitzt, nicht 14/15 für MIDI) und die
+Pin-Schlüssel entsprechend setzen. Für den DT-DX liegt eine fertige Vorlage bei:
+**`config/hardware_DT-DX.ini.sample`** (HD44780 + Encoder GPIO 5/6 + Taste GPIO 26,
+`NetworkEnabled=0`, wie in DreamDexed).
+
 ## GPIO-Belegung und KY-040 (ab v0.5.0)
 
 | Funktion | GPIO | Anmerkung |
@@ -488,9 +548,9 @@ direkt ist möglich.
 | SD-Karte (SDHOST) | 48–53 | Circle `CEMMCDevice` |
 
 **Konfliktprüfung:** GPIO 9/10/11 sind auf dem 40-Pin-Header `SPI0` (MISO/MOSI/SCLK) –
-im Projekt ist **kein** SPI-Gerät aktiv; SD-Karte (SDHOST 48–53), WLAN (SDIO 22–27),
-I²C (2/3), I²S (18–21) und MIDI (14/15) bleiben unberührt. Wird später ein SPI-Display
-ergänzt, muss die Encoder-Belegung neu bewertet werden.
+im Projekt ist kein SPI-Gerät vorgesehen; SD-Karte (SDHOST 48–53), WLAN (SDIO 22–27),
+I²C (2/3), I²S (18–21) und MIDI (14/15) bleiben unberührt. Ein HD44780 an GPIO 22–27
+kollidiert dagegen mit dem WLAN (siehe „HD44780 (ab v0.5.5)").
 
 **Verdrahtung KY-040 (nur 3,3 V!):** VCC → Pin 1 (3,3 V), GND → Pin 6, CLK → GPIO10
 (Pin 19), DT → GPIO9 (Pin 21), SW → GPIO11 (Pin 23). Der Raspberry Pi ist **nicht**
@@ -633,13 +693,18 @@ sich von selbst auf (wie in Circles `CKY040` und in DreamDexed), und der Zählpu
    Klick/Long/Double → Ton bleibt stabil, `SD:/system.log` enthält **kein** `AUDIO STALL`.
 9. **Gegenprobe strikt**: `hardware.ini` testweise in `minidexed.ini` umbenennen → Netz
    und Encoder bleiben aus (wie dokumentiert, kein Fallback).
+10. **HD44780** (ab v0.5.5, z. B. DT-DX): `hardware_DT-DX.ini.sample` → `hardware.ini`,
+    booten → das LCD zeigt die Bootmeldungen und danach die Eingabetest-Anzeige
+    (16 × 2, zwei Zeilen, kein Scrollen). Log: `BOOT: HD44780 16x2 parallel (EN=17 …)`.
+    Mit `LCDI2CAddress=0x27` und einem I²C-Backpack: `BOOT: HD44780 16x2 I2C address 0x27`.
+    `SD:/system.log` enthält dann die WLAN-Warnung (Pin 22 mit SDIO), und `NET:`-Zeilen
+    fehlen, weil `NetworkEnabled=0` ist.
 
 ## Nächste Schritte (noch offen)
 
-- Image v0.5.4 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
+- Image v0.5.5 auf die SD-Karte schreiben, `hardware.ini` + `ftp.ini` anlegen und den
   Encoder-Test auf dem Pi 3 A+ durchführen (siehe „Eingabetest-Anzeige und Testanleitung")
 - Danach: Synth_Dexed 2.0 integrieren (fester Pin `0dfa716f…`) – die Anwendung darf dann
   die generischen `TInputEvent`-Ereignisse für ihre Menüs auswerten
-- Später: MIDI-Hardware-Schlüssel in `hardware.ini`, `global.ini` (falls gebraucht),
-  SPI-Display (dann Encoder-GPIO neu bewerten)
+- Später: MIDI-Hardware-Schlüssel in `hardware.ini`, `global.ini` (falls gebraucht)
 - GPL-3.0-Lizenztext (`LICENSE`) für Dexed816 ergänzen (Circle ist GPL-3.0)

@@ -1,0 +1,63 @@
+#
+# hardware_DT-DX.ini.sample - hardware configuration for the DTronics DT-DX
+#
+# Copy this file to the root directory of the SD card and rename it to
+# "hardware.ini". Values for display, encoder and buttons are taken from the
+# DreamDexed reference configuration (hwconfig/DT-DX.override, branch
+# LifeScreen); only the keys which Dexed816 knows are listed here.
+#
+# NOTE: the DT-DX wires the HD44780 to GPIO 22 ... 25 (default pinout). The
+# on-board WLAN of the Raspberry Pi 3 uses SDIO on exactly these pins, so
+# NetworkEnabled is 0 here. WLAN/FTP stays off in this configuration (a
+# warning is written to SD:/system.log at boot).
+#
+
+# --- HD44780 character LCD, parallel (16 x 2) ---
+LCDEnabled=1
+LCDPinEnable=17
+LCDPinRegisterSelect=27
+LCDPinReadWrite=16
+LCDPinData4=22
+LCDPinData5=23
+LCDPinData6=24
+LCDPinData7=25
+LCDI2CAddress=0x00
+
+# the SSD1306 is not used on the DT-DX
+SSD1306LCDI2CAddress=0x00
+
+LCDColumns=16
+LCDRows=2
+
+# --- KY-040 rotary encoder (DT-DX wiring) ---
+EncoderEnabled=1
+EncoderPinClock=6
+EncoderPinData=5
+EncoderResolution=full
+
+# --- buttons (the encoder button is used for all functions) ---
+ButtonPinPrev=0
+ButtonActionPrev=
+ButtonPinNext=0
+ButtonActionNext=
+ButtonPinBack=26
+ButtonActionBack=longpress
+ButtonPinSelect=26
+ButtonActionSelect=click
+ButtonPinHome=26
+ButtonActionHome=doubleclick
+ButtonPinShortcut=26
+
+DoubleClickTimeout=400
+LongPressTimeout=400
+
+# --- network (off: see the note above about GPIO 22 ... 25) ---
+NetworkEnabled=0
+NetworkType=wlan
+NetworkDHCP=1
+NetworkHostname=dexed816
+NetworkIPAddress=0
+NetworkSubnetMask=0
+NetworkDefaultGateway=0
+NetworkDNSServer=0
+NetworkDebug=0

@@ -53,6 +53,7 @@
 #define ERROR_SOUND_STOPPED	7	// I2S/DMA stopped unexpectedly
 #define ERROR_GPIO_INIT		8	// CGPIOManager::Initialize() failed
 #define ERROR_ENCODER_INIT	9	// rotary encoder could not be initialised
+#define ERROR_LCD_INIT		10	// CHD44780Device::Initialize() failed
 
 CKernel::CKernel (void)
 :	m_Logger (LogWarning),
@@ -61,6 +62,7 @@ CKernel::CKernel (void)
 	m_GPIOManager (CInterruptSystem::Get ()),
 	m_pDisplay (0),
 	m_pTerminal (0),
+	m_pLCD (0),
 	m_pStatus (0),
 	m_pSound (0),
 	m_nToneFrame (0),
@@ -322,9 +324,117 @@ void CKernel::LoadConfiguration (void)
 			CNetLog::Write ("CFG: corrected values: %s", pAdjustments);
 		}
 	}
+
+	// The on-board WLAN of the Raspberry Pi 3 uses SDIO on GPIO 22 ... 27.
+	// The HD44780 default pinout (and the DT-DX wiring) uses the same pins,
+	// so both can not be used at the same time.
+	if (   m_pHardwareConfig != 0
+	    && m_pHardwareConfig->IsLCDEnabled ()
+	    && m_pHardwareConfig->GetLCDI2CAddress () == 0
+	    && m_pHardwareConfig->IsNetworkEnabled ())
+	{
+		const unsigned Pins[] =
+		{
+			m_pHardwareConfig->GetLCDPinEnable (),
+			m_pHardwareConfig->GetLCDPinRegisterSelect (),
+			m_pHardwareConfig->GetLCDPinReadWrite (),
+			m_pHardwareConfig->GetLCDPinData4 (),
+			m_pHardwareConfig->GetLCDPinData5 (),
+			m_pHardwareConfig->GetLCDPinData6 (),
+			m_pHardwareConfig->GetLCDPinData7 ()
+		};
+
+		for (unsigned i = 0; i < sizeof Pins / sizeof Pins[0]; i++)
+		{
+			if (Pins[i] >= 22 && Pins[i] <= 27)
+			{
+				CNetLog::Write ("CFG: WARNING LCD pin GPIO%u collides with the"
+						" WLAN SDIO pins (GPIO22-27) - WLAN will not work",
+						Pins[i]);
+
+				break;
+			}
+		}
+	}
 }
 
 void CKernel::InitDisplay (void)
+{
+	// LCDEnabled=1 selects an HD44780 character LCD (parallel or I2C backpack),
+	// otherwise the SSD1306 is used (as in DreamDexed).
+	if (m_pHardwareConfig != 0 && m_pHardwareConfig->IsLCDEnabled ())
+	{
+		InitCharacterDisplay ();
+
+		return;
+	}
+
+	InitSSD1306Display ();
+}
+
+void CKernel::InitCharacterDisplay (void)
+{
+	unsigned nColumns = m_pHardwareConfig->GetLCDColumns ();
+	unsigned nRows = m_pHardwareConfig->GetLCDRows ();
+	u8 uchAddress = m_pHardwareConfig->GetLCDI2CAddress ();
+
+	if (uchAddress == 0)
+	{
+		// parallel connection (4 data pins, Enable, RegisterSelect, optional R/W)
+		m_pLCD = new CHD44780Device (nColumns, nRows,
+					     m_pHardwareConfig->GetLCDPinData4 (),
+					     m_pHardwareConfig->GetLCDPinData5 (),
+					     m_pHardwareConfig->GetLCDPinData6 (),
+					     m_pHardwareConfig->GetLCDPinData7 (),
+					     m_pHardwareConfig->GetLCDPinEnable (),
+					     m_pHardwareConfig->GetLCDPinRegisterSelect (),
+					     m_pHardwareConfig->GetLCDPinReadWrite ());
+	}
+	else
+	{
+		// I2C backpack (e.g. PCF8574), 100 kHz is safe for these modules
+		m_I2CMaster.SetClock (100000);
+
+		m_pLCD = new CHD44780Device (&m_I2CMaster, uchAddress, nColumns, nRows);
+	}
+
+	if (m_pLCD == 0 || !m_pLCD->Initialize ())
+	{
+		ErrorBlink (ERROR_LCD_INIT);
+	}
+
+	m_pLCD->Write ("\x1B[?25l", 6);			// cursor off
+	m_pLCD->Write ("\x1B" "d+", 3);			// auto page mode (see below)
+
+	// Make Circle panic/error messages visible on the display
+	m_Logger.SetNewTarget (m_pLCD);
+
+	m_pStatus = new CStatusDisplay (m_pLCD, nColumns, nRows);
+	if (m_pStatus == 0)
+	{
+		ErrorBlink (ERROR_TERMINAL_INIT);
+	}
+
+	if (uchAddress == 0)
+	{
+		CNetLog::Write ("BOOT: HD44780 %ux%u parallel (EN=%u RS=%u RW=%u D4..D7=%u,%u,%u,%u)",
+				nColumns, nRows,
+				m_pHardwareConfig->GetLCDPinEnable (),
+				m_pHardwareConfig->GetLCDPinRegisterSelect (),
+				m_pHardwareConfig->GetLCDPinReadWrite (),
+				m_pHardwareConfig->GetLCDPinData4 (),
+				m_pHardwareConfig->GetLCDPinData5 (),
+				m_pHardwareConfig->GetLCDPinData6 (),
+				m_pHardwareConfig->GetLCDPinData7 ());
+	}
+	else
+	{
+		CNetLog::Write ("BOOT: HD44780 %ux%u I2C address 0x%x, 100000 Hz",
+				nColumns, nRows, (unsigned) uchAddress);
+	}
+}
+
+void CKernel::InitSSD1306Display (void)
 {
 	u8 uchAddress = SSD1306_I2C_ADDRESS;
 	unsigned nWidth = SSD1306_WIDTH;
@@ -337,6 +447,15 @@ void CKernel::InitDisplay (void)
 		nWidth = m_pHardwareConfig->GetDisplayWidth ();
 		nHeight = m_pHardwareConfig->GetDisplayHeight ();
 		nRotation = m_pHardwareConfig->GetDisplayRotation ();
+	}
+
+	// An I2C address of 0 disables the SSD1306 (no display at all, if
+	// LCDEnabled is not set either).
+	if (uchAddress == 0)
+	{
+		CNetLog::Write ("CFG: no display configured (SSD1306 address 0)");
+
+		return;
 	}
 
 	// I2C clock for the display: 400 kHz (fast mode) makes a screen update
